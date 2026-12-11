@@ -598,7 +598,7 @@
           throwOnError: false,
           strict: false,
         });
-      } catch {}
+      } catch { }
     }
   }
 
@@ -642,7 +642,7 @@
         lastErr = err;
         const code = err.statusCode;
         if ([404, 429, 503].includes(code) && i < candidates.length - 1) {
-          setProcessStatus("working", `Model busy, switching to ${candidates[i + 1].model}...`);
+          setProcessStatus("working", "Model busy, trying another model...");
           continue;
         }
         throw err;
@@ -664,7 +664,7 @@
     ocrTextEditor.classList.add("hidden");
     btnToggleEdit.classList.add("hidden");
     ocrLoading.classList.remove("hidden");
-    setProcessStatus("working", `Extracting text (${profile.model})...`);
+    setProcessStatus("working", "Cropping selection and extracting text...");
 
     try {
       const imgData = exportCroppedBase64();
@@ -728,7 +728,7 @@
         kw = await runKeywordExtraction(profile, text);
       }
 
-      setProcessStatus("working", `Solving (${profile.model})...`);
+      setProcessStatus("working", "Solving problem...");
       const res = await executeWithProfileFallback("solver", profile, (p) =>
         API.solveProblem(p, text, kw)
       );
