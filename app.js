@@ -680,7 +680,7 @@
       if (!nextText) {
         setProcessStatus("error", "No text detected. Try cropping a clearer region.");
       } else {
-        setProcessStatus("done", `Text extracted (${res.model}). Click Edit to modify, or click Solve.`);
+        setProcessStatus("done", "Text extracted. Click Edit to modify, or click Solve.");
       }
     } catch (err) {
       ocrLoading.classList.add("hidden");
