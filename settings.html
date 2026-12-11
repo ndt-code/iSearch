@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>API Keys &amp; Models — ImageSearch Solver</title>
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="apple-touch-icon" href="./logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body>
+  <div class="bg-layer bg-layer-dark" aria-hidden="true"></div>
+  <div class="bg-layer bg-layer-light" aria-hidden="true"></div>
+  <div class="bg-orb orb-1" aria-hidden="true"></div>
+  <div class="bg-orb orb-2" aria-hidden="true"></div>
+  <div class="bg-orb orb-3" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <header class="glass-card navbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 8V6a2 2 0 0 1 2-2h2" />
+            <path d="M4 16v2a2 2 0 0 0 2 2h2" />
+            <path d="M16 4h2a2 2 0 0 1 2 2v2" />
+            <path d="M16 20h2a2 2 0 0 0 2-2v-2" />
+            <circle cx="11.5" cy="11.5" r="3.5" />
+            <path d="m16.5 16.5-2.2-2.2" />
+          </svg>
+        </div>
+        <div>
+          <h1>iSearch</h1>
+        </div>
+      </div>
+
+      <div class="nav-actions">
+        <a href="./index.html" class="btn btn-glass" title="Back to Solver">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12 19-7-7 7-7" />
+            <path d="M19 12H5" />
+          </svg>
+          <span>Back</span>
+        </a>
+        <button id="btnThemeToggle" class="btn btn-icon theme-toggle" type="button" title="Toggle Dark / Light mode"
+          aria-label="Toggle Dark / Light mode">
+          <svg class="theme-svg sun-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2"></path>
+            <path d="M12 20v2"></path>
+            <path d="m4.93 4.93 1.41 1.41"></path>
+            <path d="m17.66 17.66 1.41 1.41"></path>
+            <path d="M2 12h2"></path>
+            <path d="M20 12h2"></path>
+            <path d="m6.34 17.66-1.41 1.41"></path>
+            <path d="m19.07 4.93-1.41 1.41"></path>
+          </svg>
+          <svg class="theme-svg moon-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace-grid">
+      <!-- OCR Keys & Models -->
+      <section class="glass-card panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>1. OCR Models &amp; Keys</h2>
+            <p class="muted">Used to extract text &amp; formulas from images</p>
+          </div>
+        </div>
+
+        <form id="ocrForm" class="settings-form">
+          <div class="form-group">
+            <label for="ocrProvider">Provider</label>
+            <select id="ocrProvider" class="glass-input"></select>
+          </div>
+
+          <div class="form-group">
+            <label for="ocrModelSelect">Model</label>
+            <select id="ocrModelSelect" class="glass-input"></select>
+          </div>
+
+          <div class="form-group hidden" id="ocrCustomModelGroup">
+            <label for="ocrCustomModel">New Model Name</label>
+            <input id="ocrCustomModel" type="text" class="glass-input" placeholder="e.g. gemini-3.0-pro" />
+          </div>
+
+          <div class="form-group hidden" id="ocrBaseUrlGroup">
+            <label for="ocrBaseUrl">Base URL</label>
+            <input id="ocrBaseUrl" type="url" class="glass-input" placeholder="https://api.openai.com/v1" />
+          </div>
+
+          <div class="form-group">
+            <label for="ocrApiKey">API Key</label>
+            <div class="input-with-btn">
+              <input id="ocrApiKey" type="password" class="glass-input" placeholder="Enter API key" autocomplete="off"
+                required />
+              <button type="button" class="btn btn-glass toggle-vis" data-target="ocrApiKey">Show</button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary full-width">Add OCR Model &amp; Key</button>
+        </form>
+
+        <div class="saved-section">
+          <h3>Saved OCR Models</h3>
+          <div id="ocrSavedList" class="saved-list"></div>
+        </div>
+      </section>
+
+      <!-- Solver Keys & Models -->
+      <section class="glass-card panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>2. Solver Models &amp; Keys</h2>
+            <p class="muted">Used to solve extracted questions</p>
+          </div>
+        </div>
+
+        <form id="solverForm" class="settings-form">
+          <div class="form-group">
+            <label for="solverProvider">Provider</label>
+            <select id="solverProvider" class="glass-input"></select>
+          </div>
+
+          <div class="form-group">
+            <label for="solverModelSelect">Model</label>
+            <select id="solverModelSelect" class="glass-input"></select>
+          </div>
+
+          <div class="form-group hidden" id="solverCustomModelGroup">
+            <label for="solverCustomModel">New Model Name</label>
+            <input id="solverCustomModel" type="text" class="glass-input" placeholder="e.g. deepseek-chat" />
+          </div>
+
+          <div class="form-group hidden" id="solverBaseUrlGroup">
+            <label for="solverBaseUrl">Base URL</label>
+            <input id="solverBaseUrl" type="url" class="glass-input" placeholder="https://api.openai.com/v1" />
+          </div>
+
+          <div class="form-group">
+            <label for="solverApiKey">API Key</label>
+            <div class="input-with-btn">
+              <input id="solverApiKey" type="password" class="glass-input" placeholder="Enter API key"
+                autocomplete="off" required />
+              <button type="button" class="btn btn-glass toggle-vis" data-target="solverApiKey">Show</button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-accent full-width">Add Solver Model &amp; Key</button>
+        </form>
+
+        <div class="saved-section">
+          <h3>Saved Solver Models</h3>
+          <div id="solverSavedList" class="saved-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./api.js"></script>
+  <script src="./settings.js"></script>
+</body>
+
+</html>
