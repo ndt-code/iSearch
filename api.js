@@ -36,11 +36,47 @@
       placeholder: "sk-or-v1-...",
     },
     {
+      id: "groq",
+      name: "Groq (Vision)",
+      models: ["meta-llama/llama-4-scout-17b-16e-instruct"],
+      requiresBaseUrl: false,
+      placeholder: "gsk_...",
+    },
+    {
+      id: "mistral",
+      name: "Mistral AI (Vision)",
+      models: ["pixtral-12b-2409", "mistral-small-latest"],
+      requiresBaseUrl: false,
+      placeholder: "Mistral API Key",
+    },
+    {
       id: "ocrspace",
       name: "OCR.space",
       models: ["eng", "vie"],
       requiresBaseUrl: false,
       placeholder: "K8...",
+    },
+    {
+      id: "ollama",
+      name: "Ollama (Local)",
+      models: ["llama3.2-vision", "llava"],
+      requiresBaseUrl: false,
+      defaultBaseUrl: "http://localhost:11434/v1",
+      placeholder: "ollama (bất kỳ ký tự)",
+    },
+    {
+      id: "together",
+      name: "Together AI (Vision)",
+      models: ["meta-llama/Llama-Vision-Free", "Qwen/Qwen2.5-VL-72B-Instruct"],
+      requiresBaseUrl: false,
+      placeholder: "Together API Key",
+    },
+    {
+      id: "fireworks",
+      name: "Fireworks AI (Vision)",
+      models: ["accounts/fireworks/models/llama-v3p2-11b-vision-instruct"],
+      requiresBaseUrl: false,
+      placeholder: "fw_...",
     },
     {
       id: "custom_openai",
@@ -93,16 +129,79 @@
     {
       id: "groq",
       name: "Groq",
-      models: ["llama-3.3-70b-versatile", "mixtral-8x7b-32768"],
+      models: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
       requiresBaseUrl: false,
       placeholder: "gsk_...",
     },
     {
+      id: "mistral",
+      name: "Mistral AI",
+      models: ["mistral-small-latest", "mistral-large-latest", "codestral-latest"],
+      requiresBaseUrl: false,
+      placeholder: "Mistral API Key",
+    },
+    {
+      id: "cerebras",
+      name: "Cerebras",
+      models: ["llama-3.3-70b", "llama3.1-8b", "qwen-3-32b"],
+      requiresBaseUrl: false,
+      placeholder: "csk-...",
+    },
+    {
+      id: "huggingface",
+      name: "Hugging Face Inference",
+      models: ["deepseek-ai/DeepSeek-R1", "meta-llama/Llama-3.3-70B-Instruct", "Qwen/Qwen2.5-72B-Instruct"],
+      requiresBaseUrl: false,
+      placeholder: "hf_...",
+    },
+    {
+      id: "sambanova",
+      name: "SambaNova Cloud",
+      models: ["Meta-Llama-3.3-70B-Instruct", "DeepSeek-R1", "Qwen2.5-72B-Instruct"],
+      requiresBaseUrl: false,
+      placeholder: "SambaNova API Key",
+    },
+    {
+      id: "nvidia",
+      name: "NVIDIA NIM",
+      models: ["meta/llama-3.3-70b-instruct", "deepseek-ai/deepseek-r1", "qwen/qwen2.5-72b-instruct"],
+      requiresBaseUrl: false,
+      placeholder: "nvapi-...",
+    },
+    {
+      id: "together",
+      name: "Together AI",
+      models: ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "deepseek-ai/DeepSeek-V3", "Qwen/Qwen2.5-72B-Instruct-Turbo"],
+      requiresBaseUrl: false,
+      placeholder: "Together API Key",
+    },
+    {
+      id: "fireworks",
+      name: "Fireworks AI",
+      models: ["accounts/fireworks/models/llama-v3p3-70b-instruct", "accounts/fireworks/models/deepseek-v3"],
+      requiresBaseUrl: false,
+      placeholder: "fw_...",
+    },
+    {
       id: "openrouter",
       name: "OpenRouter",
-      models: ["google/gemini-2.5-flash-preview", "anthropic/claude-3.5-sonnet", "deepseek/deepseek-r1"],
+      models: [
+        "openai/gpt-4o-mini",
+        "google/gemini-2.5-flash",
+        "deepseek/deepseek-chat",
+        "anthropic/claude-3.5-sonnet",
+        "meta-llama/llama-3.3-70b-instruct:free",
+      ],
       requiresBaseUrl: false,
       placeholder: "sk-or-v1-...",
+    },
+    {
+      id: "ollama",
+      name: "Ollama (Local)",
+      models: ["qwen2.5:7b", "llama3.2", "deepseek-r1:7b"],
+      requiresBaseUrl: false,
+      defaultBaseUrl: "http://localhost:11434/v1",
+      placeholder: "ollama (bất kỳ ký tự)",
     },
     {
       id: "custom_openai",
@@ -126,7 +225,7 @@
           selectedSolverId: parsed.selectedSolverId || "",
         };
       }
-    } catch {}
+    } catch { }
     return { ocr: [], solver: [], selectedOcrId: "", selectedSolverId: "" };
   }
 
@@ -138,7 +237,7 @@
     try {
       const raw = localStorage.getItem(CUSTOM_MODELS_KEY);
       if (raw) return JSON.parse(raw) || {};
-    } catch {}
+    } catch { }
     return {};
   }
 
@@ -338,7 +437,7 @@
         let parsed = {};
         try {
           parsed = raw ? JSON.parse(raw) : {};
-        } catch {}
+        } catch { }
         if (!res.ok) {
           const detail = parsed?.error?.message || parsed?.error || parsed?.message || raw || `HTTP ${res.status}`;
           lastErr = new Error(`API error (${res.status}): ${detail}`);
@@ -401,10 +500,15 @@
       throw lastErr;
     }
 
-    if (["openai", "grok", "openrouter", "custom_openai"].includes(provider)) {
+    if (["openai", "grok", "groq", "mistral", "together", "fireworks", "openrouter", "ollama", "custom_openai"].includes(provider)) {
       let endpoint = "https://api.openai.com/v1/chat/completions";
       if (provider === "grok") endpoint = "https://api.x.ai/v1/chat/completions";
+      else if (provider === "groq") endpoint = "https://api.groq.com/openai/v1/chat/completions";
+      else if (provider === "mistral") endpoint = "https://api.mistral.ai/v1/chat/completions";
+      else if (provider === "together") endpoint = "https://api.together.xyz/v1/chat/completions";
+      else if (provider === "fireworks") endpoint = "https://api.fireworks.ai/inference/v1/chat/completions";
       else if (provider === "openrouter") endpoint = "https://openrouter.ai/api/v1/chat/completions";
+      else if (provider === "ollama") endpoint = "http://localhost:11434/v1/chat/completions";
       else if (provider === "custom_openai") {
         const root = (baseUrl || "https://api.openai.com/v1").replace(/\/+$/, "");
         endpoint = root.endsWith("/chat/completions") ? root : `${root}/chat/completions`;
@@ -502,12 +606,20 @@
       return { text, provider, model };
     }
 
-    if (["openai", "deepseek", "grok", "groq", "openrouter", "custom_openai"].includes(provider)) {
+    if (["openai", "deepseek", "grok", "groq", "mistral", "cerebras", "huggingface", "sambanova", "nvidia", "together", "fireworks", "openrouter", "ollama", "custom_openai"].includes(provider)) {
       let endpoint = "https://api.openai.com/v1/chat/completions";
       if (provider === "deepseek") endpoint = "https://api.deepseek.com/v1/chat/completions";
       else if (provider === "grok") endpoint = "https://api.x.ai/v1/chat/completions";
       else if (provider === "groq") endpoint = "https://api.groq.com/openai/v1/chat/completions";
+      else if (provider === "mistral") endpoint = "https://api.mistral.ai/v1/chat/completions";
+      else if (provider === "cerebras") endpoint = "https://api.cerebras.ai/v1/chat/completions";
+      else if (provider === "huggingface") endpoint = "https://router.huggingface.co/v1/chat/completions";
+      else if (provider === "sambanova") endpoint = "https://api.sambanova.ai/v1/chat/completions";
+      else if (provider === "nvidia") endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
+      else if (provider === "together") endpoint = "https://api.together.xyz/v1/chat/completions";
+      else if (provider === "fireworks") endpoint = "https://api.fireworks.ai/inference/v1/chat/completions";
       else if (provider === "openrouter") endpoint = "https://openrouter.ai/api/v1/chat/completions";
+      else if (provider === "ollama") endpoint = "http://localhost:11434/v1/chat/completions";
       else if (provider === "custom_openai") {
         const root = (baseUrl || "https://api.openai.com/v1").replace(/\/+$/, "");
         endpoint = root.endsWith("/chat/completions") ? root : `${root}/chat/completions`;
