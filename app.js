@@ -920,13 +920,43 @@
     btnRunOcr.addEventListener("click", handleRunOcr);
     btnSolve.addEventListener("click", handleSolve);
     btnStopOcr.addEventListener("click", () => {
-      if (ocrAbortController) ocrAbortController.abort();
+      const ctrl = ocrAbortController;
+      ocrAbortController = null;
+      isExtracting = false;
+      ocrLoading.classList.add("hidden");
+      setOcrViewMode(ocrTextEditor.value.trim() ? "preview" : "edit");
+      syncActionButtons();
+      setProcessStatus("idle", "Extraction stopped.");
+      try {
+        if (ctrl) ctrl.abort();
+      } catch {}
     });
     btnStopSolve.addEventListener("click", () => {
-      if (solveAbortController) solveAbortController.abort();
+      const ctrl = solveAbortController;
+      solveAbortController = null;
+      isSolving = false;
+      btnStopStream.classList.add("hidden");
+      solutionLoading.classList.add("hidden");
+      if (solutionSection.classList.contains("hidden")) {
+        solutionEmptyState.classList.remove("hidden");
+      }
+      updateTokenGuard();
+      setProcessStatus("idle", "Solving stopped.");
+      try {
+        if (ctrl) ctrl.abort();
+      } catch {}
     });
     btnStopStream.addEventListener("click", () => {
-      if (solveAbortController) solveAbortController.abort();
+      const ctrl = solveAbortController;
+      solveAbortController = null;
+      isSolving = false;
+      btnStopStream.classList.add("hidden");
+      solutionLoading.classList.add("hidden");
+      updateTokenGuard();
+      setProcessStatus("idle", "Solving stopped.");
+      try {
+        if (ctrl) ctrl.abort();
+      } catch {}
     });
 
     syncUndoRedoButtons();

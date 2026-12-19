@@ -457,8 +457,8 @@
     });
   }
 
-  async function fetchJsonWithRetry(url, options, signal) {
-    const delays = [800, 1600];
+  async function fetchJsonWithRetry(url, options, signal, skipRetryOnBusy = false) {
+    const delays = skipRetryOnBusy ? [] : [800, 1600];
     let lastErr;
     for (let attempt = 0; attempt <= delays.length; attempt++) {
       if (signal?.aborted) throw createAbortError();
@@ -497,8 +497,8 @@
   const OCR_MAX_OUTPUT_TOKENS = 2048;
   const SOLVER_MAX_OUTPUT_TOKENS = 4096;
 
-  async function fetchSseWithRetry(url, options, signal, parseLine) {
-    const delays = [800, 1600];
+  async function fetchSseWithRetry(url, options, signal, parseLine, skipRetryOnBusy = false) {
+    const delays = skipRetryOnBusy ? [] : [800, 1600];
     let lastErr;
     for (let attempt = 0; attempt <= delays.length; attempt++) {
       if (signal?.aborted) throw createAbortError();
@@ -536,7 +536,20 @@
             throw createAbortError();
           }
           const { done, value } = await reader.read();
-          if (done) break;
+          if (done) {
+            if (buffer.trim().startsWith("data:")) {
+              const tail = buffer.trim().slice(5).trim();
+              if (tail && tail !== "[DONE]") {
+                const ev = parseLine(tail);
+                if (ev?.delta) {
+                  fullText += ev.delta;
+                  if (ev.onChunk) ev.onChunk(fullText);
+                }
+                if (ev?.truncated) truncated = true;
+              }
+            }
+            break;
+          }
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split(/\r?\n/);
           buffer = lines.pop() || "";
@@ -594,7 +607,7 @@
               contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: imageBase64 } }] }],
               generationConfig: { temperature: 0.1, maxOutputTokens: OCR_MAX_OUTPUT_TOKENS },
             }),
-          }, signal);
+          }, signal, i < models.length - 1);
           const candidate = res?.candidates?.[0] || {};
           const parts = candidate?.content?.parts || [];
           const truncated = candidate?.finishReason === "MAX_TOKENS";
@@ -697,12 +710,13 @@
                 } catch {
                   return null;
                 }
-              }
+              },
+              i < models.length - 1
             );
             return { text: streamRes.text, provider, model: chosen, truncated: streamRes.truncated };
           }
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosen)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-          const res = await fetchJsonWithRetry(url, { method: "POST", headers: { "Content-Type": "application/json" }, body }, signal);
+          const res = await fetchJsonWithRetry(url, { method: "POST", headers: { "Content-Type": "application/json" }, body }, signal, i < models.length - 1);
           const candidate = res?.candidates?.[0] || {};
           const parts = candidate?.content?.parts || [];
           const truncated = candidate?.finishReason === "MAX_TOKENS";
