@@ -164,7 +164,12 @@
     {
       id: "nvidia",
       name: "NVIDIA NIM",
-      models: ["meta/llama-3.3-70b-instruct", "deepseek-ai/deepseek-r1", "qwen/qwen2.5-72b-instruct"],
+      models: [
+        "nvidia/nemotron-4-340b-instruct",
+        "meta/llama-3.3-70b-instruct",
+        "deepseek-ai/deepseek-r1",
+        "qwen/qwen2.5-72b-instruct",
+      ],
       requiresBaseUrl: false,
       placeholder: "nvapi-...",
     },
@@ -190,6 +195,7 @@
         "google/gemini-2.5-flash",
         "deepseek/deepseek-chat",
         "anthropic/claude-3.5-sonnet",
+        "nvidia/nemotron-4-340b-instruct",
         "meta-llama/llama-3.3-70b-instruct:free",
       ],
       requiresBaseUrl: false,
@@ -427,12 +433,37 @@
     });
   }
 
-  async function fetchJsonWithRetry(url, options) {
+  function createAbortError() {
+    const err = new Error("Request cancelled.");
+    err.name = "AbortError";
+    return err;
+  }
+
+  function sleepAbortable(ms, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(createAbortError());
+        return;
+      }
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve();
+      }, ms);
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(createAbortError());
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
+  async function fetchJsonWithRetry(url, options, signal) {
     const delays = [800, 1600];
     let lastErr;
     for (let attempt = 0; attempt <= delays.length; attempt++) {
+      if (signal?.aborted) throw createAbortError();
       try {
-        const res = await fetch(url, options);
+        const res = await fetch(url, { ...options, signal });
         const raw = await res.text();
         let parsed = {};
         try {
@@ -443,17 +474,18 @@
           lastErr = new Error(`API error (${res.status}): ${detail}`);
           lastErr.statusCode = res.status;
           if ([429, 502, 503, 504].includes(res.status) && attempt < delays.length) {
-            await new Promise((r) => setTimeout(r, delays[attempt]));
+            await sleepAbortable(delays[attempt], signal);
             continue;
           }
           throw lastErr;
         }
         return parsed;
       } catch (err) {
+        if (err.name === "AbortError" || signal?.aborted) throw createAbortError();
         lastErr = err;
         if (err.message?.startsWith("API error (")) throw err;
         if (attempt < delays.length) {
-          await new Promise((r) => setTimeout(r, delays[attempt]));
+          await sleepAbortable(delays[attempt], signal);
           continue;
         }
         throw new Error(`Network/CORS error: ${err.message}`);
@@ -462,7 +494,81 @@
     throw lastErr;
   }
 
-  async function runOcr(profile, imageBase64, mimeType = "image/png") {
+  const OCR_MAX_OUTPUT_TOKENS = 2048;
+  const SOLVER_MAX_OUTPUT_TOKENS = 4096;
+
+  async function fetchSseWithRetry(url, options, signal, parseLine) {
+    const delays = [800, 1600];
+    let lastErr;
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      if (signal?.aborted) throw createAbortError();
+      try {
+        const res = await fetch(url, { ...options, signal });
+        if (!res.ok) {
+          const raw = await res.text();
+          let parsed = {};
+          try {
+            parsed = raw ? JSON.parse(raw) : {};
+          } catch { }
+          const detail = parsed?.error?.message || parsed?.error || parsed?.message || raw || `HTTP ${res.status}`;
+          lastErr = new Error(`API error (${res.status}): ${detail}`);
+          lastErr.statusCode = res.status;
+          if ([429, 502, 503, 504].includes(res.status) && attempt < delays.length) {
+            await sleepAbortable(delays[attempt], signal);
+            continue;
+          }
+          throw lastErr;
+        }
+
+        if (!res.body) {
+          throw new Error("Streaming is not supported in this browser.");
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buffer = "";
+        let fullText = "";
+        let truncated = false;
+
+        while (true) {
+          if (signal?.aborted) {
+            try { await reader.cancel(); } catch { }
+            throw createAbortError();
+          }
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() || "";
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith("data:")) continue;
+            const data = trimmed.slice(5).trim();
+            if (!data || data === "[DONE]") continue;
+            const ev = parseLine(data);
+            if (ev?.delta) {
+              fullText += ev.delta;
+              if (ev.onChunk) ev.onChunk(fullText);
+            }
+            if (ev?.truncated) truncated = true;
+          }
+        }
+        return { text: fullText.trim(), truncated };
+      } catch (err) {
+        if (err.name === "AbortError" || signal?.aborted) throw createAbortError();
+        lastErr = err;
+        if (err.message?.startsWith("API error (")) throw err;
+        if (attempt < delays.length) {
+          await sleepAbortable(delays[attempt], signal);
+          continue;
+        }
+        throw new Error(`Network/CORS error: ${err.message}`);
+      }
+    }
+    throw lastErr;
+  }
+
+  async function runOcr(profile, imageBase64, mimeType = "image/png", signal) {
     if (!profile || !profile.apiKey) throw new Error("No OCR API key configured.");
     const { provider, apiKey, model, baseUrl } = profile;
 
@@ -486,12 +592,15 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: imageBase64 } }] }],
-              generationConfig: { temperature: 0.1 },
+              generationConfig: { temperature: 0.1, maxOutputTokens: OCR_MAX_OUTPUT_TOKENS },
             }),
-          });
-          const parts = res?.candidates?.[0]?.content?.parts || [];
-          return { text: parts.map((p) => p.text || "").join("\n").trim(), provider, model: chosen };
+          }, signal);
+          const candidate = res?.candidates?.[0] || {};
+          const parts = candidate?.content?.parts || [];
+          const truncated = candidate?.finishReason === "MAX_TOKENS";
+          return { text: parts.map((p) => p.text || "").join("\n").trim(), provider, model: chosen, truncated };
         } catch (err) {
+          if (err.name === "AbortError" || signal?.aborted) throw createAbortError();
           lastErr = err;
           if ([404, 429, 503].includes(err.statusCode) && i < models.length - 1) continue;
           throw err;
@@ -519,6 +628,7 @@
         body: JSON.stringify({
           model,
           temperature: 0.1,
+          max_tokens: OCR_MAX_OUTPUT_TOKENS,
           messages: [
             {
               role: "user",
@@ -529,8 +639,10 @@
             },
           ],
         }),
-      });
-      return { text: (res?.choices?.[0]?.message?.content || "").trim(), provider, model };
+      }, signal);
+      const choice = res?.choices?.[0] || {};
+      const truncated = choice?.finish_reason === "length";
+      return { text: (choice?.message?.content || "").trim(), provider, model, truncated };
     }
 
     if (provider === "ocrspace") {
@@ -545,7 +657,7 @@
         method: "POST",
         headers: { apikey: apiKey, "Content-Type": "application/x-www-form-urlencoded" },
         body: form.toString(),
-      });
+      }, signal);
       if (res.IsErroredOnProcessing) throw new Error(String(res.ErrorMessage || "OCR.space error"));
       const text = (res.ParsedResults || []).map((r) => r.ParsedText || "").join("\n").trim();
       return { text, provider, model: `OCREngine2-${lang}` };
@@ -554,7 +666,7 @@
     throw new Error(`Unsupported OCR provider: ${provider}`);
   }
 
-  async function callSolverLlm(profile, systemPrompt, userPrompt, temperature = 0.1) {
+  async function callSolverLlm(profile, systemPrompt, userPrompt, temperature = 0.1, signal, onChunk = null) {
     if (!profile || !profile.apiKey) throw new Error("No Solver API key configured.");
     const { provider, apiKey, model, baseUrl } = profile;
 
@@ -563,20 +675,40 @@
       let lastErr;
       for (let i = 0; i < models.length; i++) {
         const chosen = models[i];
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosen)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const body = JSON.stringify({
+          system_instruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+          generationConfig: { temperature, maxOutputTokens: SOLVER_MAX_OUTPUT_TOKENS },
+        });
         try {
-          const res = await fetchJsonWithRetry(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              system_instruction: { parts: [{ text: systemPrompt }] },
-              contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-              generationConfig: { temperature },
-            }),
-          });
-          const parts = res?.candidates?.[0]?.content?.parts || [];
-          return { text: parts.map((p) => p.text || "").join("\n").trim(), provider, model: chosen };
+          if (onChunk) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosen)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+            const streamRes = await fetchSseWithRetry(
+              url,
+              { method: "POST", headers: { "Content-Type": "application/json" }, body },
+              signal,
+              (raw) => {
+                try {
+                  const j = JSON.parse(raw);
+                  const cand = j?.candidates?.[0] || {};
+                  const parts = cand?.content?.parts || [];
+                  const delta = parts.map((p) => p.text || "").join("");
+                  return { delta, truncated: cand?.finishReason === "MAX_TOKENS", onChunk };
+                } catch {
+                  return null;
+                }
+              }
+            );
+            return { text: streamRes.text, provider, model: chosen, truncated: streamRes.truncated };
+          }
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosen)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const res = await fetchJsonWithRetry(url, { method: "POST", headers: { "Content-Type": "application/json" }, body }, signal);
+          const candidate = res?.candidates?.[0] || {};
+          const parts = candidate?.content?.parts || [];
+          const truncated = candidate?.finishReason === "MAX_TOKENS";
+          return { text: parts.map((p) => p.text || "").join("\n").trim(), provider, model: chosen, truncated };
         } catch (err) {
+          if (err.name === "AbortError" || signal?.aborted) throw createAbortError();
           lastErr = err;
           if ([404, 429, 503].includes(err.statusCode) && i < models.length - 1) continue;
           throw err;
@@ -586,24 +718,49 @@
     }
 
     if (provider === "anthropic") {
-      const res = await fetchJsonWithRetry("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": apiKey,
-          "anthropic-version": "2023-06-01",
-          "anthropic-dangerous-direct-browser-access": "true",
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: 4096,
-          temperature,
-          system: systemPrompt,
-          messages: [{ role: "user", content: userPrompt }],
-        }),
-      });
+      const headers = {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true",
+      };
+      const payload = {
+        model,
+        max_tokens: SOLVER_MAX_OUTPUT_TOKENS,
+        temperature,
+        system: systemPrompt,
+        messages: [{ role: "user", content: userPrompt }],
+      };
+      if (onChunk) {
+        payload.stream = true;
+        const streamRes = await fetchSseWithRetry(
+          "https://api.anthropic.com/v1/messages",
+          { method: "POST", headers, body: JSON.stringify(payload) },
+          signal,
+          (raw) => {
+            try {
+              const j = JSON.parse(raw);
+              if (j.type === "content_block_delta" && j.delta?.text) {
+                return { delta: j.delta.text, onChunk };
+              }
+              if (j.type === "message_delta" && j.delta?.stop_reason === "max_tokens") {
+                return { truncated: true };
+              }
+              return null;
+            } catch {
+              return null;
+            }
+          }
+        );
+        return { text: streamRes.text, provider, model, truncated: streamRes.truncated };
+      }
+      const res = await fetchJsonWithRetry(
+        "https://api.anthropic.com/v1/messages",
+        { method: "POST", headers, body: JSON.stringify(payload) },
+        signal
+      );
       const text = (res.content || []).filter((c) => c.type === "text").map((c) => c.text || "").join("\n").trim();
-      return { text, provider, model };
+      return { text, provider, model, truncated: res.stop_reason === "max_tokens" };
     }
 
     if (["openai", "deepseek", "grok", "groq", "mistral", "cerebras", "huggingface", "sambanova", "nvidia", "together", "fireworks", "openrouter", "ollama", "custom_openai"].includes(provider)) {
@@ -630,32 +787,65 @@
       };
       if (!String(model).startsWith("o1") && !String(model).startsWith("o3")) {
         payload.temperature = temperature;
+        payload.max_tokens = SOLVER_MAX_OUTPUT_TOKENS;
+      } else {
+        payload.max_completion_tokens = SOLVER_MAX_OUTPUT_TOKENS;
       }
-      const res = await fetchJsonWithRetry(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify(payload),
-      });
-      return { text: (res?.choices?.[0]?.message?.content || "").trim(), provider, model };
+      const headers = { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` };
+      if (onChunk) {
+        payload.stream = true;
+        const streamRes = await fetchSseWithRetry(
+          endpoint,
+          { method: "POST", headers, body: JSON.stringify(payload) },
+          signal,
+          (raw) => {
+            try {
+              const j = JSON.parse(raw);
+              const ch = j?.choices?.[0] || {};
+              const delta = ch?.delta?.content || "";
+              return { delta, truncated: ch?.finish_reason === "length", onChunk };
+            } catch {
+              return null;
+            }
+          }
+        );
+        return { text: streamRes.text, provider, model, truncated: streamRes.truncated };
+      }
+      const res = await fetchJsonWithRetry(endpoint, { method: "POST", headers, body: JSON.stringify(payload) }, signal);
+      const choice = res?.choices?.[0] || {};
+      return { text: (choice?.message?.content || "").trim(), provider, model, truncated: choice?.finish_reason === "length" };
     }
 
     throw new Error(`Unsupported Solver provider: ${provider}`);
   }
 
-  async function extractKeywords(profile, text) {
+  const MAX_INPUT_TOKENS = 1000;
+
+  function enforceTokenLimit(text) {
+    const count = text ? Math.ceil(text.length / 3.8) : 0;
+    if (count > MAX_INPUT_TOKENS) {
+      throw new Error(`Input text exceeds the maximum allowed limit (~${count} / ${MAX_INPUT_TOKENS} tokens). Please shorten the question.`);
+    }
+  }
+
+  async function extractKeywords(profile, text, signal) {
+    enforceTokenLimit(text.trim());
     const systemPrompt =
       "Trích xuất các từ khóa cốt lõi, dữ kiện đã cho và câu hỏi chính từ đề bài dài sau.\n" +
       "Giữ nguyên các con số và công thức Toán/Lý/Hóa ở dạng LaTeX ($...$). Trình bày ngắn gọn bằng tiếng Việt.";
-    const res = await callSolverLlm(profile, systemPrompt, `Đề bài:\n${text.trim()}`, 0.1);
+    const res = await callSolverLlm(profile, systemPrompt, `Đề bài:\n${text.trim()}`, 0.1, signal);
     return { keywords: res.text };
   }
 
-  async function solveProblem(profile, text, keywords = "") {
+  async function solveProblem(profile, text, keywords = "", signal, onChunk = null) {
+    enforceTokenLimit(text.trim());
     const systemPrompt =
-      "Bạn là gia sư AI giải bài tập có độ chính xác cao và trình bày ngắn gọn.\n" +
+      "Bạn là gia sư AI giải bài tập có độ chính xác cao và trình bày súc tích.\n" +
       "Quy tắc:\n" +
       "- Kiểm tra kỹ phép tính, công thức, đơn vị và điều kiện bài toán trước khi kết luận.\n" +
       "- Trả lời hoàn toàn bằng tiếng Việt, đủ ý và dễ hiểu, không dài dòng.\n" +
+      "- Nếu đề có nhiều câu/ý (a, b, c...), trình bày gọn từng ý để tránh bị cắt ngang.\n" +
+      "- Nếu đề chỉ có 1 câu dài, giải trọn vẹn và rõ ràng từng bước.\n" +
       "- KHÔNG ghi tên môn học hay dòng nhận diện môn học trong phần trả lời; đi thẳng vào lời giải.\n" +
       "- Chỉ dùng LaTeX ($...$ inline, $$...$$ block) cho công thức Toán/Lý/Hóa thực sự, viết đúng cú pháp KaTeX.\n" +
       "- Kết thúc bằng dòng in đậm **Đáp án:** (kèm chữ cái A/B/C/D nếu là trắc nghiệm).";
@@ -663,8 +853,8 @@
       keywords && keywords.trim()
         ? `Từ khóa & tóm tắt dữ kiện:\n${keywords.trim()}\n\nĐề bài:\n${text.trim()}`
         : `Hãy giải bài tập sau:\n\n${text.trim()}`;
-    const res = await callSolverLlm(profile, systemPrompt, userPrompt, 0.1);
-    return { solution: res.text };
+    const res = await callSolverLlm(profile, systemPrompt, userPrompt, 0.1, signal, onChunk);
+    return { solution: res.text, truncated: Boolean(res.truncated) };
   }
 
   window.ImageSearchAPI = {

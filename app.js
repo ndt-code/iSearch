@@ -17,6 +17,8 @@
   let lastSolutionMarkdown = "";
   let isExtracting = false;
   let isSolving = false;
+  let ocrAbortController = null;
+  let solveAbortController = null;
   let undoStack = [];
   let redoStack = [];
   let lastCommittedText = "";
@@ -47,6 +49,7 @@
   const processText = $("processText");
 
   const ocrLoading = $("ocrLoading");
+  const btnStopOcr = $("btnStopOcr");
   const ocrPreview = $("ocrPreview");
   const btnUndoText = $("btnUndoText");
   const btnRedoText = $("btnRedoText");
@@ -66,8 +69,11 @@
   const btnSolve = $("btnSolve");
   const solutionEmptyState = $("solutionEmptyState");
   const solutionLoading = $("solutionLoading");
+  const btnStopSolve = $("btnStopSolve");
   const solutionSection = $("solutionSection");
   const solutionOutput = $("solutionOutput");
+  const solutionTruncatedNotice = $("solutionTruncatedNotice");
+  const btnStopStream = $("btnStopStream");
 
   const webcamModal = $("webcamModal");
   const webcamVideo = $("webcamVideo");
@@ -186,17 +192,32 @@
     syncUndoRedoButtons();
   }
 
+  function cancelActiveRequests() {
+    if (ocrAbortController) {
+      ocrAbortController.abort();
+      ocrAbortController = null;
+    }
+    if (solveAbortController) {
+      solveAbortController.abort();
+      solveAbortController = null;
+    }
+  }
+
   function loadImageFromDataUrl(dataUrl) {
     const img = new Image();
     img.onload = () => {
+      cancelActiveRequests();
       loadedImage = img;
       dropZone.classList.add("hidden");
       cropperWrapper.classList.remove("hidden");
       // Clear previous question & solution when a new image arrives
       if (ocrTextEditor.value) recordTextChange("");
       applyTextValue("", "edit");
+      ocrLoading.classList.add("hidden");
       solutionSection.classList.add("hidden");
       solutionLoading.classList.add("hidden");
+      solutionTruncatedNotice.classList.add("hidden");
+      btnStopStream.classList.add("hidden");
       solutionEmptyState.classList.remove("hidden");
       syncActionButtons();
       renderCanvasImage(true);
@@ -365,11 +386,16 @@
     });
 
     btnChangeImage.addEventListener("click", () => {
+      cancelActiveRequests();
       loadedImage = null;
       cropRect = null;
+      ocrLoading.classList.add("hidden");
+      solutionLoading.classList.add("hidden");
+      setOcrViewMode(ocrTextEditor.value.trim() ? "preview" : "edit");
       syncActionButtons();
       cropperWrapper.classList.add("hidden");
       dropZone.classList.remove("hidden");
+      setProcessStatus("idle", "Ready. Add an image and click Extract Text.");
       dropZone.focus();
     });
 
@@ -630,15 +656,21 @@
   // ========================
   // API Pipeline
   // ========================
-  async function executeWithProfileFallback(role, primaryProfile, runner) {
+  async function executeWithProfileFallback(role, primaryProfile, runner, signal) {
     const store = API.loadStore();
     const others = (store[role] || []).filter((p) => p.id !== primaryProfile.id);
     const candidates = [primaryProfile, ...others];
     let lastErr;
     for (let i = 0; i < candidates.length; i++) {
+      if (signal?.aborted) {
+        const abortErr = new Error("Request cancelled.");
+        abortErr.name = "AbortError";
+        throw abortErr;
+      }
       try {
         return await runner(candidates[i]);
       } catch (err) {
+        if (err.name === "AbortError" || signal?.aborted) throw err;
         lastErr = err;
         const code = err.statusCode;
         if ([404, 429, 503].includes(code) && i < candidates.length - 1) {
@@ -658,6 +690,8 @@
       return;
     }
 
+    const controller = new AbortController();
+    ocrAbortController = controller;
     isExtracting = true;
     syncActionButtons();
     ocrPreview.classList.add("hidden");
@@ -668,10 +702,14 @@
 
     try {
       const imgData = exportCroppedBase64();
-      const res = await executeWithProfileFallback("ocr", profile, (p) =>
-        API.runOcr(p, imgData.base64, imgData.mimeType)
+      const res = await executeWithProfileFallback(
+        "ocr",
+        profile,
+        (p) => API.runOcr(p, imgData.base64, imgData.mimeType, controller.signal),
+        controller.signal
       );
 
+      if (controller.signal.aborted) return;
       ocrLoading.classList.add("hidden");
       const nextText = res.text || "";
       recordTextChange(nextText);
@@ -679,22 +717,31 @@
 
       if (!nextText) {
         setProcessStatus("error", "No text detected. Try cropping a clearer region.");
+      } else if (res.truncated) {
+        setProcessStatus("idle", "Extracted text reached length limit. Crop smaller parts for remaining questions.");
       } else {
         setProcessStatus("done", "Text extracted. Click Edit to modify, or click Solve.");
       }
     } catch (err) {
       ocrLoading.classList.add("hidden");
       setOcrViewMode(ocrTextEditor.value.trim() ? "preview" : "edit");
-      setProcessStatus("error", `OCR error: ${err.message}`);
+      if (err.name === "AbortError" || controller.signal.aborted) {
+        setProcessStatus("idle", "Extraction stopped.");
+      } else {
+        setProcessStatus("error", `OCR error: ${err.message}`);
+      }
     } finally {
-      isExtracting = false;
-      syncActionButtons();
+      if (ocrAbortController === controller) {
+        ocrAbortController = null;
+        isExtracting = false;
+        syncActionButtons();
+      }
     }
   }
 
-  async function runKeywordExtraction(profile, text) {
+  async function runKeywordExtraction(profile, text, signal) {
     setProcessStatus("working", "Extracting keywords from long prompt...");
-    const res = await API.extractKeywords(profile, text);
+    const res = await API.extractKeywords(profile, text, signal);
     extractedKeywords = res.keywords || "";
     if (extractedKeywords) {
       keywordsContent.textContent = extractedKeywords;
@@ -716,34 +763,81 @@
       return;
     }
 
+    const controller = new AbortController();
+    solveAbortController = controller;
     isSolving = true;
     syncActionButtons();
     solutionSection.classList.add("hidden");
     solutionEmptyState.classList.add("hidden");
+    solutionTruncatedNotice.classList.add("hidden");
+    btnStopStream.classList.add("hidden");
     solutionLoading.classList.remove("hidden");
+
+    let streamStarted = false;
+    let pendingStreamText = "";
+    let rafPending = false;
+    const flushStream = () => {
+      rafPending = false;
+      if (!pendingStreamText) return;
+      renderSolution(pendingStreamText);
+    };
+
+    const onChunk = (partialText) => {
+      if (controller.signal.aborted) return;
+      if (!streamStarted) {
+        streamStarted = true;
+        solutionLoading.classList.add("hidden");
+        solutionSection.classList.remove("hidden");
+        btnStopStream.classList.remove("hidden");
+      }
+      pendingStreamText = partialText;
+      if (!rafPending) {
+        rafPending = true;
+        requestAnimationFrame(flushStream);
+      }
+    };
 
     try {
       let kw = extractedKeywords;
       if (count > SOFT_TOKEN_LIMIT && chkAutoKeywords.checked && !kw) {
-        kw = await runKeywordExtraction(profile, text);
+        kw = await runKeywordExtraction(profile, text, controller.signal);
       }
 
+      if (controller.signal.aborted) return;
       setProcessStatus("working", "Solving problem...");
-      const res = await executeWithProfileFallback("solver", profile, (p) =>
-        API.solveProblem(p, text, kw)
+      const res = await executeWithProfileFallback(
+        "solver",
+        profile,
+        (p) => API.solveProblem(p, text, kw, controller.signal, onChunk),
+        controller.signal
       );
 
+      if (controller.signal.aborted) return;
+      btnStopStream.classList.add("hidden");
       renderSolution(res.solution || "No solution returned.");
       solutionLoading.classList.add("hidden");
       solutionSection.classList.remove("hidden");
-      setProcessStatus("done", "Solved!");
+      if (res.truncated) {
+        solutionTruncatedNotice.classList.remove("hidden");
+        setProcessStatus("idle", "Reached output limit. Solve remaining questions separately.");
+      } else {
+        setProcessStatus("done", "Solved!");
+      }
     } catch (err) {
+      btnStopStream.classList.add("hidden");
       solutionLoading.classList.add("hidden");
-      solutionEmptyState.classList.remove("hidden");
-      setProcessStatus("error", `Solve error: ${err.message}`);
+      if (!streamStarted) solutionEmptyState.classList.remove("hidden");
+      if (err.name === "AbortError" || controller.signal.aborted) {
+        setProcessStatus("idle", "Solving stopped.");
+      } else {
+        setProcessStatus("error", `Solve error: ${err.message}`);
+      }
     } finally {
-      isSolving = false;
-      updateTokenGuard();
+      if (solveAbortController === controller) {
+        solveAbortController = null;
+        isSolving = false;
+        updateTokenGuard();
+      }
     }
   }
 
@@ -825,6 +919,15 @@
 
     btnRunOcr.addEventListener("click", handleRunOcr);
     btnSolve.addEventListener("click", handleSolve);
+    btnStopOcr.addEventListener("click", () => {
+      if (ocrAbortController) ocrAbortController.abort();
+    });
+    btnStopSolve.addEventListener("click", () => {
+      if (solveAbortController) solveAbortController.abort();
+    });
+    btnStopStream.addEventListener("click", () => {
+      if (solveAbortController) solveAbortController.abort();
+    });
 
     syncUndoRedoButtons();
     updateTokenGuard();
