@@ -18,9 +18,12 @@
     const modelSelectEl = $(isOcr ? "ocrModelSelect" : "solverModelSelect");
     const customGroupEl = $(isOcr ? "ocrCustomModelGroup" : "solverCustomModelGroup");
     const customInputEl = $(isOcr ? "ocrCustomModel" : "solverCustomModel");
+    const accountGroupEl = $(isOcr ? "ocrAccountIdGroup" : "solverAccountIdGroup");
+    const accountInputEl = $(isOcr ? "ocrAccountId" : "solverAccountId");
     const baseGroupEl = $(isOcr ? "ocrBaseUrlGroup" : "solverBaseUrlGroup");
     const baseInputEl = $(isOcr ? "ocrBaseUrl" : "solverBaseUrl");
     const keyInputEl = $(isOcr ? "ocrApiKey" : "solverApiKey");
+    const keyHintEl = $(isOcr ? "ocrKeyHint" : "solverKeyHint");
     const listEl = $(isOcr ? "ocrSavedList" : "solverSavedList");
 
     // Populate providers
@@ -52,6 +55,13 @@
       customGroupEl.classList.add("hidden");
       customInputEl.value = "";
 
+      if (meta?.requiresAccountId) {
+        accountGroupEl.classList.remove("hidden");
+      } else {
+        accountGroupEl.classList.add("hidden");
+        accountInputEl.value = "";
+      }
+
       if (meta?.requiresBaseUrl) {
         baseGroupEl.classList.remove("hidden");
         if (!baseInputEl.value) baseInputEl.value = meta.defaultBaseUrl || "";
@@ -60,6 +70,13 @@
         baseInputEl.value = "";
       }
       keyInputEl.placeholder = meta?.placeholder || "Enter API key";
+      if (keyHintEl) {
+        if (meta?.keyUrl) {
+          keyHintEl.innerHTML = `Get API key at <a href="${meta.keyUrl}" target="_blank" rel="noopener noreferrer">${meta.keyLabel}</a>`;
+        } else {
+          keyHintEl.textContent = meta?.keyLabel || "";
+        }
+      }
       API.enhanceSelect(providerEl);
       API.enhanceSelect(modelSelectEl);
     }
@@ -140,6 +157,13 @@
         return;
       }
 
+      const accountId = accountInputEl.value.trim();
+      const meta = providers.find((p) => p.id === pid);
+      if (meta?.requiresAccountId && !accountId) {
+        accountInputEl.focus();
+        return;
+      }
+
       const store = API.loadStore();
       const id = `${role}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const entry = {
@@ -147,6 +171,7 @@
         provider: pid,
         model,
         apiKey,
+        accountId,
         baseUrl: baseInputEl.value.trim(),
       };
       store[role].push(entry);

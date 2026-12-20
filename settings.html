@@ -12,7 +12,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=20261220" />
 </head>
 
 <body>
@@ -97,6 +97,11 @@
             <input id="ocrCustomModel" type="text" class="glass-input" placeholder="e.g. gemini-3.0-pro" />
           </div>
 
+          <div class="form-group hidden" id="ocrAccountIdGroup">
+            <label for="ocrAccountId">Cloudflare Account ID</label>
+            <input id="ocrAccountId" type="text" class="glass-input" placeholder="Your Cloudflare Account ID" />
+          </div>
+
           <div class="form-group hidden" id="ocrBaseUrlGroup">
             <label for="ocrBaseUrl">Base URL</label>
             <input id="ocrBaseUrl" type="url" class="glass-input" placeholder="https://api.openai.com/v1" />
@@ -109,6 +114,7 @@
                 required />
               <button type="button" class="btn btn-glass toggle-vis" data-target="ocrApiKey">Show</button>
             </div>
+            <p id="ocrKeyHint" class="field-hint"></p>
           </div>
 
           <button type="submit" class="btn btn-primary full-width">Add OCR Model &amp; Key</button>
@@ -145,6 +151,11 @@
             <input id="solverCustomModel" type="text" class="glass-input" placeholder="e.g. deepseek-chat" />
           </div>
 
+          <div class="form-group hidden" id="solverAccountIdGroup">
+            <label for="solverAccountId">Cloudflare Account ID</label>
+            <input id="solverAccountId" type="text" class="glass-input" placeholder="Your Cloudflare Account ID" />
+          </div>
+
           <div class="form-group hidden" id="solverBaseUrlGroup">
             <label for="solverBaseUrl">Base URL</label>
             <input id="solverBaseUrl" type="url" class="glass-input" placeholder="https://api.openai.com/v1" />
@@ -157,6 +168,7 @@
                 autocomplete="off" required />
               <button type="button" class="btn btn-glass toggle-vis" data-target="solverApiKey">Show</button>
             </div>
+            <p id="solverKeyHint" class="field-hint"></p>
           </div>
 
           <button type="submit" class="btn btn-accent full-width">Add Solver Model &amp; Key</button>
@@ -170,8 +182,8 @@
     </main>
   </div>
 
-  <script src="./api.js"></script>
-  <script src="./settings.js"></script>
+  <script src="./api.js?v=20261220"></script>
+  <script src="./settings.js?v=20261220"></script>
 </body>
 
 </html>

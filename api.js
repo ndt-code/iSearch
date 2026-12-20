@@ -6,19 +6,30 @@
   const THEME_KEY = "imagesearch_solver_theme";
 
   const OCR_PROVIDERS = [
+    // Top AI providers
     {
       id: "gemini",
       name: "Google Gemini",
-      models: ["gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"],
+      models: [
+        "gemini-4-hydrogen",
+        "gemini-3.8-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-flash",
+      ],
       requiresBaseUrl: false,
       placeholder: "AIzaSy...",
+      keyUrl: "https://aistudio.google.com/apikey",
+      keyLabel: "aistudio.google.com",
     },
     {
       id: "openai",
       name: "OpenAI (ChatGPT Vision)",
-      models: ["gpt-4o-mini", "gpt-4o"],
+      models: ["gpt-4o", "gpt-4o-mini"],
       requiresBaseUrl: false,
       placeholder: "sk-...",
+      keyUrl: "https://platform.openai.com/api-keys",
+      keyLabel: "platform.openai.com",
     },
     {
       id: "grok",
@@ -27,56 +38,42 @@
       requiresBaseUrl: false,
       defaultBaseUrl: "https://api.x.ai/v1",
       placeholder: "xai-...",
+      keyUrl: "https://console.x.ai/",
+      keyLabel: "console.x.ai",
     },
+    // Multi-model sources
     {
       id: "openrouter",
-      name: "OpenRouter (Vision)",
-      models: ["google/gemini-2.0-flash-001", "openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet"],
+      name: "OpenRouter",
+      models: [
+        "openai/gpt-4o-mini",
+        "google/gemini-2.5-flash",
+        "anthropic/claude-3.5-sonnet",
+        "openrouter/free",
+      ],
       requiresBaseUrl: false,
       placeholder: "sk-or-v1-...",
+      keyUrl: "https://openrouter.ai/settings/keys",
+      keyLabel: "openrouter.ai",
+    },
+    {
+      id: "cloudflare",
+      name: "Cloudflare Workers AI",
+      models: ["@cf/meta/llama-3.2-11b-vision-instruct"],
+      requiresAccountId: true,
+      requiresBaseUrl: false,
+      placeholder: "Cloudflare API Token",
+      keyUrl: "https://dash.cloudflare.com/",
+      keyLabel: "dash.cloudflare.com (Workers AI → REST API)",
     },
     {
       id: "groq",
-      name: "Groq (Vision)",
+      name: "Groq",
       models: ["meta-llama/llama-4-scout-17b-16e-instruct"],
       requiresBaseUrl: false,
       placeholder: "gsk_...",
-    },
-    {
-      id: "mistral",
-      name: "Mistral AI (Vision)",
-      models: ["pixtral-12b-2409", "mistral-small-latest"],
-      requiresBaseUrl: false,
-      placeholder: "Mistral API Key",
-    },
-    {
-      id: "ocrspace",
-      name: "OCR.space",
-      models: ["eng", "vie"],
-      requiresBaseUrl: false,
-      placeholder: "K8...",
-    },
-    {
-      id: "ollama",
-      name: "Ollama (Local)",
-      models: ["llama3.2-vision", "llava"],
-      requiresBaseUrl: false,
-      defaultBaseUrl: "http://localhost:11434/v1",
-      placeholder: "ollama (bất kỳ ký tự)",
-    },
-    {
-      id: "together",
-      name: "Together AI (Vision)",
-      models: ["meta-llama/Llama-Vision-Free", "Qwen/Qwen2.5-VL-72B-Instruct"],
-      requiresBaseUrl: false,
-      placeholder: "Together API Key",
-    },
-    {
-      id: "fireworks",
-      name: "Fireworks AI (Vision)",
-      models: ["accounts/fireworks/models/llama-v3p2-11b-vision-instruct"],
-      requiresBaseUrl: false,
-      placeholder: "fw_...",
+      keyUrl: "https://console.groq.com/keys",
+      keyLabel: "console.groq.com",
     },
     {
       id: "custom_openai",
@@ -85,23 +82,38 @@
       requiresBaseUrl: true,
       defaultBaseUrl: "https://api.openai.com/v1",
       placeholder: "API Key",
+      keyUrl: "",
+      keyLabel: "Use any OpenAI-compatible provider",
     },
   ];
 
   const SOLVER_PROVIDERS = [
+    // Top AI providers
     {
       id: "gemini",
       name: "Google Gemini",
-      models: ["gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"],
+      models: [
+        "gemini-4-hydrogen",
+        "gemini-4-argon",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-3.1-pro",
+      ],
       requiresBaseUrl: false,
       placeholder: "AIzaSy...",
+      keyUrl: "https://aistudio.google.com/apikey",
+      keyLabel: "aistudio.google.com",
     },
     {
       id: "openai",
       name: "OpenAI (ChatGPT)",
-      models: ["gpt-4o-mini", "gpt-4o", "o3-mini"],
+      models: ["gpt-4o", "gpt-4o-mini", "o3-mini"],
       requiresBaseUrl: false,
       placeholder: "sk-...",
+      keyUrl: "https://platform.openai.com/api-keys",
+      keyLabel: "platform.openai.com",
     },
     {
       id: "anthropic",
@@ -109,6 +121,8 @@
       models: ["claude-3-5-sonnet-latest", "claude-3-5-haiku-latest"],
       requiresBaseUrl: false,
       placeholder: "sk-ant-...",
+      keyUrl: "https://console.anthropic.com/settings/keys",
+      keyLabel: "console.anthropic.com",
     },
     {
       id: "deepseek",
@@ -117,97 +131,65 @@
       requiresBaseUrl: false,
       defaultBaseUrl: "https://api.deepseek.com/v1",
       placeholder: "sk-...",
+      keyUrl: "https://platform.deepseek.com/api_keys",
+      keyLabel: "platform.deepseek.com",
     },
     {
       id: "grok",
       name: "Grok (xAI)",
-      models: ["grok-3-mini", "grok-3", "grok-2-latest"],
+      models: ["grok-3", "grok-3-mini"],
       requiresBaseUrl: false,
       defaultBaseUrl: "https://api.x.ai/v1",
       placeholder: "xai-...",
+      keyUrl: "https://console.x.ai/",
+      keyLabel: "console.x.ai",
     },
-    {
-      id: "groq",
-      name: "Groq",
-      models: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
-      requiresBaseUrl: false,
-      placeholder: "gsk_...",
-    },
-    {
-      id: "mistral",
-      name: "Mistral AI",
-      models: ["mistral-small-latest", "mistral-large-latest", "codestral-latest"],
-      requiresBaseUrl: false,
-      placeholder: "Mistral API Key",
-    },
-    {
-      id: "cerebras",
-      name: "Cerebras",
-      models: ["llama-3.3-70b", "llama3.1-8b", "qwen-3-32b"],
-      requiresBaseUrl: false,
-      placeholder: "csk-...",
-    },
-    {
-      id: "huggingface",
-      name: "Hugging Face Inference",
-      models: ["deepseek-ai/DeepSeek-R1", "meta-llama/Llama-3.3-70B-Instruct", "Qwen/Qwen2.5-72B-Instruct"],
-      requiresBaseUrl: false,
-      placeholder: "hf_...",
-    },
-    {
-      id: "sambanova",
-      name: "SambaNova Cloud",
-      models: ["Meta-Llama-3.3-70B-Instruct", "DeepSeek-R1", "Qwen2.5-72B-Instruct"],
-      requiresBaseUrl: false,
-      placeholder: "SambaNova API Key",
-    },
-    {
-      id: "nvidia",
-      name: "NVIDIA NIM",
-      models: [
-        "nvidia/nemotron-4-340b-instruct",
-        "meta/llama-3.3-70b-instruct",
-        "deepseek-ai/deepseek-r1",
-        "qwen/qwen2.5-72b-instruct",
-      ],
-      requiresBaseUrl: false,
-      placeholder: "nvapi-...",
-    },
-    {
-      id: "together",
-      name: "Together AI",
-      models: ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "deepseek-ai/DeepSeek-V3", "Qwen/Qwen2.5-72B-Instruct-Turbo"],
-      requiresBaseUrl: false,
-      placeholder: "Together API Key",
-    },
-    {
-      id: "fireworks",
-      name: "Fireworks AI",
-      models: ["accounts/fireworks/models/llama-v3p3-70b-instruct", "accounts/fireworks/models/deepseek-v3"],
-      requiresBaseUrl: false,
-      placeholder: "fw_...",
-    },
+    // Multi-model sources
     {
       id: "openrouter",
       name: "OpenRouter",
       models: [
+        "openrouter/free",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "meta-llama/llama-3.3-70b-instruct:free",
         "openai/gpt-4o-mini",
         "google/gemini-2.5-flash",
         "deepseek/deepseek-chat",
         "anthropic/claude-3.5-sonnet",
-        "nvidia/nemotron-4-340b-instruct",
-        "meta-llama/llama-3.3-70b-instruct:free",
       ],
       requiresBaseUrl: false,
       placeholder: "sk-or-v1-...",
+      keyUrl: "https://openrouter.ai/settings/keys",
+      keyLabel: "openrouter.ai",
     },
     {
-      id: "ollama",
-      name: "Ollama (Local)",
-      models: ["qwen2.5:7b", "llama3.2", "deepseek-r1:7b"],
+      id: "cloudflare",
+      name: "Cloudflare Workers AI",
+      models: [
+        "@cf/openai/gpt-oss-120b",
+        "@cf/openai/gpt-oss-20b",
+        "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b",
+      ],
+      requiresAccountId: true,
       requiresBaseUrl: false,
-      defaultBaseUrl: "http://localhost:11434/v1",
-      placeholder: "ollama (bất kỳ ký tự)",
+      placeholder: "Cloudflare API Token",
+      keyUrl: "https://dash.cloudflare.com/",
+      keyLabel: "dash.cloudflare.com (Workers AI → REST API)",
+    },
+    {
+      id: "groq",
+      name: "Groq",
+      models: [
+        "openai/gpt-oss-120b",
+        "llama-3.3-70b-versatile",
+        "qwen/qwen3-32b",
+        "llama-3.1-8b-instant",
+      ],
+      requiresBaseUrl: false,
+      placeholder: "gsk_...",
+      keyUrl: "https://console.groq.com/keys",
+      keyLabel: "console.groq.com",
     },
     {
       id: "custom_openai",
@@ -216,6 +198,8 @@
       requiresBaseUrl: true,
       defaultBaseUrl: "https://api.openai.com/v1",
       placeholder: "API Key",
+      keyUrl: "",
+      keyLabel: "Use any OpenAI-compatible provider",
     },
   ];
 
@@ -290,7 +274,7 @@
 
   function getGeminiModelsChain(primary) {
     const chosen = primary || "gemini-4-hydrogen";
-    const fallbacks = ["gemini-3.5-flash-lite", "gemini-2.5-flash"];
+    const fallbacks = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash"];
     const chain = [chosen];
     fallbacks.forEach((m) => {
       if (!chain.includes(m)) chain.push(m);
@@ -581,9 +565,9 @@
     throw lastErr;
   }
 
-  async function runOcr(profile, imageBase64, mimeType = "image/png", signal) {
+  async function runOcr(profile, imageBase64, mimeType = "image/png", signal, onFallback = null) {
     if (!profile || !profile.apiKey) throw new Error("No OCR API key configured.");
-    const { provider, apiKey, model, baseUrl } = profile;
+    const { provider, apiKey, model, baseUrl, accountId } = profile;
 
     const prompt =
       "You are an academic OCR engine. Extract ALL text, numbers, multiple-choice options, " +
@@ -615,22 +599,26 @@
         } catch (err) {
           if (err.name === "AbortError" || signal?.aborted) throw createAbortError();
           lastErr = err;
-          if ([404, 429, 503].includes(err.statusCode) && i < models.length - 1) continue;
+          if ([404, 429, 503].includes(err.statusCode) && i < models.length - 1) {
+            if (onFallback) onFallback(chosen, models[i + 1]);
+            continue;
+          }
           throw err;
         }
       }
       throw lastErr;
     }
 
-    if (["openai", "grok", "groq", "mistral", "together", "fireworks", "openrouter", "ollama", "custom_openai"].includes(provider)) {
+    if (["openai", "grok", "openrouter", "cloudflare", "groq", "custom_openai"].includes(provider)) {
       let endpoint = "https://api.openai.com/v1/chat/completions";
       if (provider === "grok") endpoint = "https://api.x.ai/v1/chat/completions";
-      else if (provider === "groq") endpoint = "https://api.groq.com/openai/v1/chat/completions";
-      else if (provider === "mistral") endpoint = "https://api.mistral.ai/v1/chat/completions";
-      else if (provider === "together") endpoint = "https://api.together.xyz/v1/chat/completions";
-      else if (provider === "fireworks") endpoint = "https://api.fireworks.ai/inference/v1/chat/completions";
       else if (provider === "openrouter") endpoint = "https://openrouter.ai/api/v1/chat/completions";
-      else if (provider === "ollama") endpoint = "http://localhost:11434/v1/chat/completions";
+      else if (provider === "cloudflare") {
+        if (!accountId || !accountId.trim()) {
+          throw new Error("Cloudflare Account ID is required. Please update it in API Keys.");
+        }
+        endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId.trim())}/ai/v1/chat/completions`;
+      } else if (provider === "groq") endpoint = "https://api.groq.com/openai/v1/chat/completions";
       else if (provider === "custom_openai") {
         const root = (baseUrl || "https://api.openai.com/v1").replace(/\/+$/, "");
         endpoint = root.endsWith("/chat/completions") ? root : `${root}/chat/completions`;
@@ -679,9 +667,9 @@
     throw new Error(`Unsupported OCR provider: ${provider}`);
   }
 
-  async function callSolverLlm(profile, systemPrompt, userPrompt, temperature = 0.1, signal, onChunk = null) {
+  async function callSolverLlm(profile, systemPrompt, userPrompt, temperature = 0.1, signal, onChunk = null, onFallback = null) {
     if (!profile || !profile.apiKey) throw new Error("No Solver API key configured.");
-    const { provider, apiKey, model, baseUrl } = profile;
+    const { provider, apiKey, model, baseUrl, accountId } = profile;
 
     if (provider === "gemini") {
       const models = getGeminiModelsChain(model || "gemini-4-hydrogen");
@@ -724,7 +712,10 @@
         } catch (err) {
           if (err.name === "AbortError" || signal?.aborted) throw createAbortError();
           lastErr = err;
-          if ([404, 429, 503].includes(err.statusCode) && i < models.length - 1) continue;
+          if ([404, 429, 503].includes(err.statusCode) && i < models.length - 1) {
+            if (onFallback) onFallback(chosen, models[i + 1]);
+            continue;
+          }
           throw err;
         }
       }
@@ -777,20 +768,17 @@
       return { text, provider, model, truncated: res.stop_reason === "max_tokens" };
     }
 
-    if (["openai", "deepseek", "grok", "groq", "mistral", "cerebras", "huggingface", "sambanova", "nvidia", "together", "fireworks", "openrouter", "ollama", "custom_openai"].includes(provider)) {
+    if (["openai", "deepseek", "grok", "openrouter", "cloudflare", "groq", "custom_openai"].includes(provider)) {
       let endpoint = "https://api.openai.com/v1/chat/completions";
       if (provider === "deepseek") endpoint = "https://api.deepseek.com/v1/chat/completions";
       else if (provider === "grok") endpoint = "https://api.x.ai/v1/chat/completions";
-      else if (provider === "groq") endpoint = "https://api.groq.com/openai/v1/chat/completions";
-      else if (provider === "mistral") endpoint = "https://api.mistral.ai/v1/chat/completions";
-      else if (provider === "cerebras") endpoint = "https://api.cerebras.ai/v1/chat/completions";
-      else if (provider === "huggingface") endpoint = "https://router.huggingface.co/v1/chat/completions";
-      else if (provider === "sambanova") endpoint = "https://api.sambanova.ai/v1/chat/completions";
-      else if (provider === "nvidia") endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
-      else if (provider === "together") endpoint = "https://api.together.xyz/v1/chat/completions";
-      else if (provider === "fireworks") endpoint = "https://api.fireworks.ai/inference/v1/chat/completions";
       else if (provider === "openrouter") endpoint = "https://openrouter.ai/api/v1/chat/completions";
-      else if (provider === "ollama") endpoint = "http://localhost:11434/v1/chat/completions";
+      else if (provider === "cloudflare") {
+        if (!accountId || !accountId.trim()) {
+          throw new Error("Cloudflare Account ID is required. Please update it in API Keys.");
+        }
+        endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId.trim())}/ai/v1/chat/completions`;
+      } else if (provider === "groq") endpoint = "https://api.groq.com/openai/v1/chat/completions";
       else if (provider === "custom_openai") {
         const root = (baseUrl || "https://api.openai.com/v1").replace(/\/+$/, "");
         endpoint = root.endsWith("/chat/completions") ? root : `${root}/chat/completions`;
@@ -842,16 +830,16 @@
     }
   }
 
-  async function extractKeywords(profile, text, signal) {
+  async function extractKeywords(profile, text, signal, onFallback = null) {
     enforceTokenLimit(text.trim());
     const systemPrompt =
       "Trích xuất các từ khóa cốt lõi, dữ kiện đã cho và câu hỏi chính từ đề bài dài sau.\n" +
       "Giữ nguyên các con số và công thức Toán/Lý/Hóa ở dạng LaTeX ($...$). Trình bày ngắn gọn bằng tiếng Việt.";
-    const res = await callSolverLlm(profile, systemPrompt, `Đề bài:\n${text.trim()}`, 0.1, signal);
-    return { keywords: res.text };
+    const res = await callSolverLlm(profile, systemPrompt, `Đề bài:\n${text.trim()}`, 0.1, signal, null, onFallback);
+    return { keywords: res.text, model: res.model };
   }
 
-  async function solveProblem(profile, text, keywords = "", signal, onChunk = null) {
+  async function solveProblem(profile, text, keywords = "", signal, onChunk = null, onFallback = null) {
     enforceTokenLimit(text.trim());
     const systemPrompt =
       "Bạn là gia sư AI giải bài tập có độ chính xác cao và trình bày súc tích.\n" +
@@ -867,8 +855,8 @@
       keywords && keywords.trim()
         ? `Từ khóa & tóm tắt dữ kiện:\n${keywords.trim()}\n\nĐề bài:\n${text.trim()}`
         : `Hãy giải bài tập sau:\n\n${text.trim()}`;
-    const res = await callSolverLlm(profile, systemPrompt, userPrompt, 0.1, signal, onChunk);
-    return { solution: res.text, truncated: Boolean(res.truncated) };
+    const res = await callSolverLlm(profile, systemPrompt, userPrompt, 0.1, signal, onChunk, onFallback);
+    return { solution: res.text, truncated: Boolean(res.truncated), model: res.model };
   }
 
   window.ImageSearchAPI = {
