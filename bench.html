@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OCR Test — iSearch</title>
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="apple-touch-icon" href="./logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css"
+    integrity="sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js"
+    integrity="sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/mhchem.min.js"
+    integrity="sha384-fB8BH//9nBzROkMUsu/Dr35jWHIbnKesUo9rW0hfEgw8mZGnkAyBAjKX9F98OVuo" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/marked@14.1.3/marked.min.js"
+    integrity="sha384-k8o8HikHweyzW55Wd3wl18ovJj6vHVYNQeQbeSM0fxx+0WiH4TcccOG9uz8Xd2JR" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.5.2/dist/purify.min.js"
+    integrity="sha384-Zde7GXYEqivtf6MDEdlJYlSvFw8HvMuFNe97MxA/ZaALvsMNSB/+vUheqcIZyTlL" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.13.0/build/highlight.min.js"
+    integrity="sha384-UMsiOjbmGv1ol2vjUtOTDPN71jmOgxg9XMx1COgalJlvYvOoWBCdSHphcif+1FuY" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="./styles.css?v=20261225f" />
+</head>
+
+<body>
+  <div class="bg-layer bg-layer-dark" aria-hidden="true"></div>
+  <div class="bg-layer bg-layer-light" aria-hidden="true"></div>
+  <div class="bg-orb orb-1" aria-hidden="true"></div>
+  <div class="bg-orb orb-2" aria-hidden="true"></div>
+  <div class="bg-orb orb-3" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <header class="glass-card navbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 8V6a2 2 0 0 1 2-2h2" />
+            <path d="M4 16v2a2 2 0 0 0 2 2h2" />
+            <path d="M16 4h2a2 2 0 0 1 2 2v2" />
+            <path d="M16 20h2a2 2 0 0 0 2-2v-2" />
+            <circle cx="11.5" cy="11.5" r="3.5" />
+            <path d="m16.5 16.5-2.2-2.2" />
+          </svg>
+        </div>
+        <div>
+          <h1>iSearch</h1>
+        </div>
+      </div>
+
+      <div class="nav-actions">
+        <a href="./index.html" class="btn btn-glass" title="Back to Solver" aria-label="Back">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12 19-7-7 7-7" />
+            <path d="M19 12H5" />
+          </svg>
+          <span class="btn-label">Back</span>
+        </a>
+        <button id="btnThemeToggle" class="btn btn-icon theme-toggle" type="button" title="Toggle Dark / Light mode"
+          aria-label="Toggle Dark / Light mode">
+          <svg class="theme-svg sun-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2"></path>
+            <path d="M12 20v2"></path>
+            <path d="m4.93 4.93 1.41 1.41"></path>
+            <path d="m17.66 17.66 1.41 1.41"></path>
+            <path d="M2 12h2"></path>
+            <path d="M20 12h2"></path>
+            <path d="m6.34 17.66-1.41 1.41"></path>
+            <path d="m19.07 4.93-1.41 1.41"></path>
+          </svg>
+          <svg class="theme-svg moon-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="glass-card panel-card bench">
+      <div class="bench-tabs" role="tablist" aria-label="OCR test steps">
+        <button id="tabImages" type="button" role="tab" aria-controls="panelImages">1. Images <span id="countImages" class="nav-btn-badge"></span></button>
+        <button id="tabModels" type="button" role="tab" aria-controls="panelModels">2. Models <span id="countModels" class="nav-btn-badge"></span></button>
+        <button id="tabResults" type="button" role="tab" aria-controls="panelResults">3. Results</button>
+      </div>
+
+      <div class="bench-run">
+        <div id="benchBanner" class="process-banner idle" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="benchStatus"></span>
+        </div>
+        <button id="btnRun" type="button" class="btn btn-accent">Run test</button>
+        <button id="btnStop" type="button" class="btn btn-danger-ghost hidden">Stop</button>
+      </div>
+
+      <div id="benchBarTrack" class="token-bar-track hidden"><div id="benchBar" class="token-bar-fill" style="width: 0%"></div></div>
+      <p id="benchNotice" class="alert alert-warn hidden" role="status"></p>
+
+      <section id="panelImages" role="tabpanel" aria-labelledby="tabImages">
+        <div class="bench-toolbar">
+          <button id="btnFromHistory" type="button" class="btn btn-primary">Add from History</button>
+          <button id="btnAddFiles" type="button" class="btn btn-glass">Add images</button>
+          <button id="btnDraft" type="button" class="btn btn-glass hidden"></button>
+          <div class="bench-toolbar-end">
+            <label for="newGroup">Add as</label>
+            <select id="newGroup" class="glass-input compact"></select>
+          </div>
+        </div>
+        <p class="field-hint">Open an image, compare the text with the picture, fix mistakes, then turn on Checked.</p>
+        <div id="itemList" class="bench-items"></div>
+        <div class="bench-actions">
+          <button id="btnExport" type="button" class="btn btn-glass">Export dataset (.zip)</button>
+          <button id="btnImport" type="button" class="btn btn-glass">Import dataset</button>
+        </div>
+        <p class="field-hint">The ZIP holds the images, texts and results, without API keys. Your own ZIP works too: name the pairs alike, e.g. de01.jpg and de01.txt.</p>
+        <input id="benchFiles" type="file" accept="image/*,.txt,.zip,.json" multiple class="hidden" />
+      </section>
+
+      <section id="panelModels" role="tabpanel" aria-labelledby="tabModels" class="hidden">
+        <div class="bench-add-model">
+          <div class="form-group">
+            <label for="benchProvider">Provider</label>
+            <select id="benchProvider" class="glass-input"></select>
+          </div>
+          <div class="form-group">
+            <label for="benchModel">Model</label>
+            <select id="benchModel" class="glass-input"></select>
+          </div>
+          <button id="btnAddModel" type="button" class="btn btn-primary">Add model</button>
+        </div>
+        <p id="providerNote" class="field-hint"></p>
+        <div id="modelList" class="markdown-body bench-model-table"></div>
+        <div class="bench-toolbar">
+          <label for="benchVariant">Image processing</label>
+          <select id="benchVariant" class="glass-input compact">
+            <option value="original">Original only</option>
+            <option value="enhanced">Enhanced only</option>
+            <option value="both">Compare both</option>
+          </select>
+        </div>
+        <p class="field-hint">Every checked image is sent to every model that is switched on. This may cost money.</p>
+      </section>
+
+      <section id="panelResults" role="tabpanel" aria-labelledby="tabResults" class="hidden">
+        <div id="resultTable" class="markdown-body"></div>
+        <p class="field-hint">Accuracy = 1 − CER. CER is the share of wrong, missing or extra characters.</p>
+        <h3 class="bench-subtitle">Compare by image</h3>
+        <p class="field-hint"><span class="bench-legend"><del>Missing</del> in the output, <ins>added</ins> by the model</span></p>
+        <div id="resultDetails" class="bench-details"></div>
+        <details class="bench-help">
+          <summary>How scores are calculated</summary>
+          <ul>
+            <li><strong>CER</strong>: character edits needed to turn the output into the correct text, divided by its length. Spaces are not counted.</li>
+            <li><strong>WER</strong>: the same, counted in words, numbers and symbols.</li>
+            <li><strong>Formulas</strong>: share of formulas (3 or more characters) that appear exactly in the output.</li>
+            <li>$ signs, equivalent LaTeX, bold marks, table borders and [Hình: ...] descriptions do not count as errors.</li>
+            <li>Totals add up errors over all images, so long questions weigh more. "Best" is only given to a model that finished every image.</li>
+          </ul>
+        </details>
+        <div class="bench-actions">
+          <button id="btnCsv" type="button" class="btn btn-glass">Download CSV</button>
+          <button id="btnClearResults" type="button" class="btn btn-danger-ghost">Clear results</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./api.js?v=20261225f"></script>
+  <script src="./db.js?v=20261225f"></script>
+  <script src="./image.js?v=20261225f"></script>
+  <script src="./render.js?v=20261225f"></script>
+  <script src="./metrics.js?v=20261225f"></script>
+  <script src="./zip.js?v=20261225f"></script>
+  <script src="./bench.js?v=20261225f"></script>
+</body>
+
+</html>

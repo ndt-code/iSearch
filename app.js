@@ -2,6 +2,12 @@
   "use strict";
 
   const API = window.ImageSearchAPI;
+  const { renderRich, renderInline, isInMath } = window.ISearchRender;
+  const ImageTools = window.ISearchImage;
+  const Db = window.ISearchDb;
+  const { createTyper, createProgress } = window.ISearchStream;
+  const ENHANCE_KEY = "isearch_enhance_v1";
+  const SEND_IMAGE_KEY = "isearch_send_image_v1";
   const SOFT_TOKEN_LIMIT = 600;
   const HARD_TOKEN_LIMIT = 1000;
   const SESSION_KEY = "isearch_session_v1";
@@ -17,10 +23,12 @@
   let lastSolutionTruncated = false;
   let currentHistoryId = null;
   let imageScale = 1;
+  let enhancedPreview = null;
   let cropRect = null;
   let dragState = null;
   let webcamStream = null;
   let extractedKeywords = "";
+  let unsureParts = []; // [{ part, alt }] places where the OCR model hesitated
   let lastSolutionMarkdown = "";
   let isExtracting = false;
   let isSolving = false;
@@ -46,11 +54,11 @@
   const cropperWrapper = $("cropperWrapper");
   const cropCanvas = $("cropCanvas");
   const ctx = cropCanvas.getContext("2d");
-  const cropInfo = $("cropInfo");
-  const btnSelectAll = $("btnSelectAll");
   const btnClearCrop = $("btnClearCrop");
   const btnChangeImage = $("btnChangeImage");
   const btnRunOcr = $("btnRunOcr");
+  const chkEnhance = $("chkEnhance");
+  const chkSendImage = $("chkSendImage");
 
   const processBanner = $("processBanner");
   const processText = $("processText");
@@ -62,6 +70,7 @@
   const btnRedoText = $("btnRedoText");
   const btnToggleEdit = $("btnToggleEdit");
   const ocrTextEditor = $("ocrTextEditor");
+  const unsurePanel = $("unsurePanel");
   const btnClearText = $("btnClearText");
   const tokenCountText = $("tokenCountText");
   const tokenBarFill = $("tokenBarFill");
@@ -81,6 +90,9 @@
   const solutionOutput = $("solutionOutput");
   const solutionTruncatedNotice = $("solutionTruncatedNotice");
   const btnStopStream = $("btnStopStream");
+
+  const ocrProgress = createProgress(ocrLoading);
+  const solveProgress = createProgress(solutionLoading);
 
   const webcamModal = $("webcamModal");
   const webcamVideo = $("webcamVideo");
@@ -142,6 +154,26 @@
       trimmed.pop();
     }
     updateHistoryBadge(trimmed.length);
+    pruneCaptures(new Set(trimmed.map((x) => x.id)));
+  }
+
+  // The OCR Test page reuses these: history itself only keeps a small copy of the full image
+  async function saveCapture(id, payload) {
+    try {
+      const blob = await (await fetch(`data:${payload.mimeType};base64,${payload.base64}`)).blob();
+      await Db.run("captures", "put", { id, blob });
+    } catch {
+      // Optional extra, the solver works without it
+    }
+  }
+
+  async function pruneCaptures(keepIds) {
+    try {
+      const ids = await Db.run("captures", "getAllKeys");
+      for (const id of ids) if (!keepIds.has(id)) await Db.run("captures", "delete", id);
+    } catch {
+      // Same as above
+    }
   }
 
   function updateHistoryBadge(count) {
@@ -159,6 +191,7 @@
       imageDataUrl: loadedImageDataUrl || "",
       ocrText: ocrTextEditor.value || "",
       keywords: extractedKeywords || "",
+      unsure: unsureParts,
       solution: lastSolutionMarkdown || "",
       truncated: Boolean(lastSolutionTruncated),
       historyId: currentHistoryId || null,
@@ -189,6 +222,7 @@
       solution: entry.solution || "",
       truncated: Boolean(entry.truncated),
       modelLabel: entry.modelLabel || "",
+      unsure: entry.unsure || [],
     });
     saveHistory(items);
     return id;
@@ -214,7 +248,7 @@
     lastSolutionMarkdown = "";
     lastSolutionTruncated = false;
     solutionSection.classList.add("hidden");
-    solutionLoading.classList.add("hidden");
+    solveProgress.stop();
     solutionTruncatedNotice.classList.add("hidden");
     btnStopStream.classList.add("hidden");
     solutionEmptyState.classList.remove("hidden");
@@ -255,9 +289,10 @@
     lastSolutionMarkdown = data.solution || "";
     lastSolutionTruncated = Boolean(data.truncated);
     extractedKeywords = data.keywords || "";
+    unsureParts = Array.isArray(data.unsure) ? data.unsure : [];
 
     if (extractedKeywords) {
-      keywordsContent.textContent = extractedKeywords;
+      renderRich(keywordsContent, extractedKeywords);
       keywordsBox.classList.remove("hidden");
     } else {
       keywordsBox.classList.add("hidden");
@@ -275,12 +310,12 @@
     if (lastSolutionMarkdown) {
       renderSolution(lastSolutionMarkdown);
       solutionEmptyState.classList.add("hidden");
-      solutionLoading.classList.add("hidden");
+      solveProgress.stop();
       solutionSection.classList.remove("hidden");
       solutionTruncatedNotice.classList.toggle("hidden", !lastSolutionTruncated);
     } else {
       solutionSection.classList.add("hidden");
-      solutionLoading.classList.add("hidden");
+      solveProgress.stop();
       solutionTruncatedNotice.classList.add("hidden");
       solutionEmptyState.classList.remove("hidden");
     }
@@ -357,21 +392,7 @@
       const title = document.createElement("div");
       title.className = "history-title";
       const previewSource = (item.ocrText || "Untitled problem").replace(/\r?\n+/g, " ").trim().slice(0, 180);
-      title.textContent = previewSource;
-      if (window.renderMathInElement) {
-        try {
-          window.renderMathInElement(title, {
-            delimiters: [
-              { left: "$$", right: "$$", display: false },
-              { left: "$", right: "$", display: false },
-              { left: "\\[", right: "\\]", display: false },
-              { left: "\\(", right: "\\)", display: false },
-            ],
-            throwOnError: false,
-            strict: false,
-          });
-        } catch {}
-      }
+      renderInline(title, previewSource);
       const meta = document.createElement("div");
       meta.className = "history-meta";
       const statusTag = item.solution ? "Solved" : "OCR only";
@@ -418,28 +439,7 @@
     return list.find((x) => x.id === selectedId) || list[0] || null;
   }
 
-  function formatModelDisplayName(modelId) {
-    if (!modelId) return "";
-    const raw = String(modelId).split("/").pop();
-    const brandMap = {
-      gpt: "GPT",
-      deepseek: "DeepSeek",
-      openai: "OpenAI",
-      o1: "O1",
-      o3: "O3",
-      o4: "O4",
-    };
-    return raw
-      .replace(/[-_]+/g, " ")
-      .trim()
-      .split(/\s+/)
-      .map((word) => {
-        const lower = word.toLowerCase();
-        if (brandMap[lower]) return brandMap[lower];
-        return word.charAt(0).toUpperCase() + word.slice(1);
-      })
-      .join(" ");
-  }
+  const formatModelDisplayName = API.displayName;
 
   function populateModelPickers() {
     const store = API.loadStore();
@@ -455,10 +455,14 @@
         return;
       }
       selectEl.disabled = false;
-      items.forEach((item) => {
+      const names = items.map((item) => formatModelDisplayName(item.model));
+      items.forEach((item, i) => {
         const opt = document.createElement("option");
         opt.value = item.id;
-        opt.textContent = formatModelDisplayName(item.model);
+        // The same model can be saved through two providers
+        const provider = [...API.OCR_PROVIDERS, ...API.SOLVER_PROVIDERS].find((p) => p.id === item.provider);
+        const isDuplicate = names.filter((n) => n === names[i]).length > 1;
+        opt.textContent = isDuplicate && provider ? `${names[i]} · ${provider.name}` : names[i];
         selectEl.appendChild(opt);
       });
       selectEl.value = items.some((x) => x.id === selectedId) ? selectedId : items[0].id;
@@ -524,6 +528,14 @@
       solveAbortController.abort();
       solveAbortController = null;
     }
+    // The aborted handlers see they are no longer current and leave the UI alone,
+    // so the busy state has to be released here.
+    isExtracting = false;
+    isSolving = false;
+    ocrProgress.stop();
+    solveProgress.stop();
+    btnStopStream.classList.add("hidden");
+    syncActionButtons();
   }
 
   function loadImageFromDataUrl(dataUrl) {
@@ -538,7 +550,7 @@
       // Clear previous question & solution when a new image arrives
       if (ocrTextEditor.value) recordTextChange("");
       applyTextValue("", "edit");
-      ocrLoading.classList.add("hidden");
+      ocrProgress.stop();
       clearSolutionUI();
       syncActionButtons();
       renderCanvasImage(true);
@@ -566,6 +578,9 @@
     const ch = Math.round(loadedImage.naturalHeight * imageScale);
     cropCanvas.width = cw;
     cropCanvas.height = ch;
+    enhancedPreview = chkEnhance.checked
+      ? ImageTools.toCanvas(loadedImage, { maxSide: Math.max(cw, ch), enhanced: true })
+      : null;
 
     if (resetCrop) cropRect = null;
     drawCropOverlay();
@@ -577,10 +592,9 @@
     const ch = cropCanvas.height;
 
     ctx.clearRect(0, 0, cw, ch);
-    ctx.drawImage(loadedImage, 0, 0, cw, ch);
+    ctx.drawImage(enhancedPreview || loadedImage, 0, 0, cw, ch);
 
     if (!cropRect || cropRect.w < 8 || cropRect.h < 8) {
-      cropInfo.textContent = `Full image (${loadedImage.naturalWidth}×${loadedImage.naturalHeight}px) — Drag to crop`;
       return;
     }
 
@@ -610,10 +624,6 @@
       ctx.fill();
       ctx.stroke();
     });
-
-    const realW = Math.round(w / imageScale);
-    const realH = Math.round(h / imageScale);
-    cropInfo.textContent = `Cropped: ${realW}×${realH}px`;
   }
 
   function getCanvasCoords(evt) {
@@ -695,12 +705,6 @@
       drawCropOverlay();
     });
 
-    btnSelectAll.addEventListener("click", () => {
-      if (!loadedImage) return;
-      cropRect = { x: 0, y: 0, w: cropCanvas.width, h: cropCanvas.height };
-      drawCropOverlay();
-    });
-
     btnClearCrop.addEventListener("click", () => {
       cropRect = null;
       drawCropOverlay();
@@ -712,7 +716,7 @@
       loadedImageDataUrl = "";
       cropRect = null;
       currentHistoryId = null;
-      ocrLoading.classList.add("hidden");
+      ocrProgress.stop();
       if (ocrTextEditor.value) recordTextChange("");
       applyTextValue("", "edit");
       clearSolutionUI();
@@ -728,27 +732,20 @@
     });
   }
 
-  function exportCroppedBase64() {
+  function exportImage(enhanced) {
     if (!loadedImage) return null;
-    let sx = 0;
-    let sy = 0;
-    let sw = loadedImage.naturalWidth;
-    let sh = loadedImage.naturalHeight;
-
+    let rect = null;
     if (cropRect && cropRect.w >= 10 && cropRect.h >= 10) {
-      sx = Math.max(0, Math.round(cropRect.x / imageScale));
-      sy = Math.max(0, Math.round(cropRect.y / imageScale));
-      sw = Math.min(loadedImage.naturalWidth - sx, Math.round(cropRect.w / imageScale));
-      sh = Math.min(loadedImage.naturalHeight - sy, Math.round(cropRect.h / imageScale));
+      const x = Math.max(0, Math.round(cropRect.x / imageScale));
+      const y = Math.max(0, Math.round(cropRect.y / imageScale));
+      rect = {
+        x,
+        y,
+        w: Math.min(loadedImage.naturalWidth - x, Math.round(cropRect.w / imageScale)),
+        h: Math.min(loadedImage.naturalHeight - y, Math.round(cropRect.h / imageScale)),
+      };
     }
-
-    const offscreen = document.createElement("canvas");
-    offscreen.width = sw;
-    offscreen.height = sh;
-    offscreen.getContext("2d").drawImage(loadedImage, sx, sy, sw, sh, 0, 0, sw, sh);
-
-    const dataUrl = offscreen.toDataURL("image/png");
-    return { base64: dataUrl.split(",")[1], mimeType: "image/png" };
+    return ImageTools.toPayload(loadedImage, { rect, enhanced });
   }
 
   // ========================
@@ -908,54 +905,10 @@
     syncActionButtons();
   }
 
-  // ========================
-  // Markdown + KaTeX Renderer (Math-Safe)
-  // ========================
-  function escapeHtmlForMath(str) {
-    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
-
-  function renderFormattedMath(targetEl, markdownText) {
-    const mathTokens = [];
-    const stash = (match) => {
-      const idx = mathTokens.length;
-      mathTokens.push(match);
-      return `@@MATH_TOKEN_${idx}@@`;
-    };
-
-    let protectedText = String(markdownText || "");
-    protectedText = protectedText.replace(/\$\$[\s\S]+?\$\$/g, stash);
-    protectedText = protectedText.replace(/\\\[[\s\S]+?\\\]/g, stash);
-    protectedText = protectedText.replace(/\\\([\s\S]+?\\\)/g, stash);
-    protectedText = protectedText.replace(/(?<!\\)\$(?!\s)([^\n$]+?)(?<!\s)\$/g, stash);
-
-    let html = window.marked
-      ? window.marked.parse(protectedText, { breaks: true })
-      : escapeHtmlForMath(protectedText).replace(/\n/g, "<br>");
-
-    html = html.replace(/@@MATH_TOKEN_(\d+)@@/g, (_, idx) => escapeHtmlForMath(mathTokens[Number(idx)] || ""));
-    targetEl.innerHTML = html;
-
-    if (window.renderMathInElement) {
-      try {
-        window.renderMathInElement(targetEl, {
-          delimiters: [
-            { left: "$$", right: "$$", display: true },
-            { left: "$", right: "$", display: false },
-            { left: "\\[", right: "\\]", display: true },
-            { left: "\\(", right: "\\)", display: false },
-          ],
-          throwOnError: false,
-          strict: false,
-        });
-      } catch { }
-    }
-  }
-
   function setOcrViewMode(mode) {
     const hasText = ocrTextEditor.value.trim().length > 0;
     if (mode === "preview" && hasText) {
-      renderFormattedMath(ocrPreview, ocrTextEditor.value);
+      renderRich(ocrPreview, ocrTextEditor.value, { highlight: ["[?]", ...currentUnsure().map((u) => u.part)] });
       ocrPreview.classList.remove("hidden");
       ocrTextEditor.classList.add("hidden");
       btnToggleEdit.classList.remove("hidden");
@@ -970,11 +923,75 @@
         btnToggleEdit.classList.add("hidden");
       }
     }
+    renderUnsurePanel();
+  }
+
+  // Parts the user has already edited away are no longer in the text
+  const currentUnsure = () => unsureParts.filter((u) => ocrTextEditor.value.includes(u.part));
+
+  function renderUnsurePanel() {
+    const text = ocrTextEditor.value;
+    const list = currentUnsure();
+    const show = !ocrPreview.classList.contains("hidden") && (list.length > 0 || text.includes("[?]"));
+    unsurePanel.classList.toggle("hidden", !show);
+    if (!show) return;
+
+    const draw = (target, value, at) => {
+      const isMath = !value.includes("$") && isInMath(text, at);
+      renderInline(target, isMath ? `$${value}$` : value);
+      // Half a formula cannot be drawn
+      if (target.querySelector(".katex-error")) target.textContent = value;
+    };
+    const makeButton = (className, onClick) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `btn btn-xs ${className}`;
+      button.addEventListener("click", onClick);
+      return button;
+    };
+    const rows = list.map((u) => {
+      const at = text.indexOf(u.part);
+      const row = document.createElement("div");
+      row.className = "unsure-row";
+      const part = document.createElement("span");
+      part.className = "unsure";
+      draw(part, u.part, at);
+      row.append(part);
+      const settle = () => {
+        unsureParts = unsureParts.filter((x) => x !== u);
+      };
+      // With several matches it is unknown which one is meant
+      if (u.alt && at === text.lastIndexOf(u.part)) {
+        const change = makeButton("btn-glass", () => {
+          settle();
+          const next = text.slice(0, at) + u.alt + text.slice(at + u.part.length);
+          recordTextChange(next);
+          applyTextValue(next, "preview");
+        });
+        const alt = document.createElement("span");
+        draw(alt, u.alt, at);
+        change.append("Change to ", alt);
+        row.append(change);
+      }
+      const keep = makeButton("btn-ghost", () => {
+        settle();
+        setOcrViewMode("preview");
+      });
+      keep.textContent = "Keep";
+      row.append(keep);
+      return row;
+    });
+    const title = document.createElement("p");
+    title.textContent = list.length
+      ? "The model was not sure about these parts. Compare them with the image."
+      : "";
+    if (text.includes("[?]")) title.textContent += `${list.length ? " " : ""}[?] marks text it could not read. Click Edit to type it.`;
+    unsurePanel.replaceChildren(title, ...rows);
   }
 
   function renderSolution(markdownText) {
     lastSolutionMarkdown = markdownText;
-    renderFormattedMath(solutionOutput, markdownText);
+    renderRich(solutionOutput, markdownText);
   }
 
   // ========================
@@ -982,7 +999,9 @@
   // ========================
   async function executeWithProfileFallback(role, primaryProfile, runner, signal) {
     const store = API.loadStore();
-    const others = (store[role] || []).filter((p) => p.id !== primaryProfile.id);
+    // Switching to another saved key is opt-in: silently answering with a different
+    // provider hides the real error of the model the user picked.
+    const others = API.getAutoSwitch() ? (store[role] || []).filter((p) => p.id !== primaryProfile.id) : [];
     const candidates = [primaryProfile, ...others];
     let lastErr;
     for (let i = 0; i < candidates.length; i++) {
@@ -992,7 +1011,8 @@
         throw abortErr;
       }
       try {
-        return await runner(candidates[i]);
+        const res = await runner(candidates[i]);
+        return lastErr ? { ...res, fallbackStatus: lastErr.statusCode } : res;
       } catch (err) {
         if (err.name === "AbortError" || signal?.aborted) throw err;
         lastErr = err;
@@ -1000,13 +1020,29 @@
         if ([404, 429, 503].includes(code) && i < candidates.length - 1) {
           const fromName = formatModelDisplayName(candidates[i].model);
           const toName = formatModelDisplayName(candidates[i + 1].model);
-          setProcessStatus("working", `${fromName} unavailable, switching to ${toName}...`);
+          setProcessStatus("working", `${fromName} failed (error ${code}), switching to ${toName}...`);
           continue;
         }
         throw err;
       }
     }
     throw lastErr;
+  }
+
+  function fallbackNote(requestedModel, res) {
+    // Routers such as openrouter/free always answer with another model: not a fallback
+    if (!res.fellBack && res.requestedModel === requestedModel) return "";
+    const reason =
+      { 404: "is no longer offered", 429: "has reached its usage limit", 503: "is overloaded" }[res.fallbackStatus] ||
+      "was unavailable";
+    const code = res.fallbackStatus ? ` (error ${res.fallbackStatus})` : "";
+    return `\nNote: ${formatModelDisplayName(requestedModel)} ${reason}${code}, so another model answered.`;
+  }
+
+  function answeredBy(res, profile) {
+    const actual = formatModelDisplayName(res.model || profile.model);
+    const isRouter = res.requestedModel?.startsWith("openrouter/") && !res.fellBack && res.model !== res.requestedModel;
+    return isRouter ? `${formatModelDisplayName(res.requestedModel)}: ${actual}` : actual;
   }
 
   async function handleRunOcr() {
@@ -1022,11 +1058,28 @@
     syncActionButtons();
     ocrPreview.classList.add("hidden");
     ocrTextEditor.classList.add("hidden");
+    unsurePanel.classList.add("hidden");
     btnToggleEdit.classList.add("hidden");
-    ocrLoading.classList.remove("hidden");
+    ocrProgress.start("Reading the image");
     clearSolutionUI();
     setProcessStatus("working", `Extracting text (${formatModelDisplayName(profile.model)})...`);
 
+    const typer = createTyper((text) => {
+      ocrPreview.classList.add("streaming");
+      ocrPreview.classList.remove("hidden");
+      renderRich(ocrPreview, text);
+      ocrPreview.scrollTop = ocrPreview.scrollHeight;
+    });
+    controller.signal.addEventListener("abort", () => {
+      typer.cancel();
+      ocrPreview.classList.remove("streaming");
+    });
+    const onChunk = (text) => {
+      if (controller.signal.aborted) return;
+      ocrProgress.write();
+      typer.push(text);
+    };
+    const onThought = (text) => !controller.signal.aborted && ocrProgress.think(text);
     const onOcrFallback = (fromModel, toModel) => {
       setProcessStatus(
         "working",
@@ -1035,21 +1088,30 @@
     };
 
     try {
-      const imgData = exportCroppedBase64();
+      const imgData = exportImage(chkEnhance.checked);
+      const original = chkEnhance.checked ? exportImage(false) : imgData;
       const res = await executeWithProfileFallback(
         "ocr",
         profile,
-        (p) => API.runOcr(p, imgData.base64, imgData.mimeType, controller.signal, onOcrFallback),
+        (p) =>
+          API.runOcr(p, imgData.base64, imgData.mimeType, controller.signal, {
+            onChunk,
+            onThought,
+            onFallback: onOcrFallback,
+          }),
         controller.signal
       );
 
+      await typer.finish();
       if (controller.signal.aborted) return;
-      ocrLoading.classList.add("hidden");
+      ocrPreview.classList.remove("streaming");
+      ocrProgress.stop();
       const nextText = res.text || "";
+      unsureParts = res.unsure || [];
       recordTextChange(nextText);
       applyTextValue(nextText, nextText ? "preview" : "edit");
 
-      const usedModel = formatModelDisplayName(res.model || profile.model);
+      const usedModel = answeredBy(res, profile);
       if (!nextText) {
         currentHistoryId = null;
         setProcessStatus("error", `No text detected (${usedModel}). Try cropping a clearer region.`);
@@ -1057,19 +1119,24 @@
         currentHistoryId = createHistoryEntry({
           imageDataUrl: loadedImageDataUrl,
           ocrText: nextText,
+          unsure: unsureParts,
           keywords: "",
           solution: "",
           truncated: false,
           modelLabel: usedModel,
         });
+        saveCapture(currentHistoryId, original);
         if (res.truncated) {
           setProcessStatus("idle", `Extracted text reached limit (${usedModel}). Crop smaller parts for remaining questions.`);
         } else {
-          setProcessStatus("done", `Text extracted (${usedModel}). Click Edit to modify, or click Solve.`);
+          setProcessStatus("done", `Text extracted (${usedModel}). Click Edit to modify, or click Solve.${fallbackNote(profile.model, res)}`);
         }
       }
     } catch (err) {
-      ocrLoading.classList.add("hidden");
+      typer.cancel();
+      ocrPreview.classList.remove("streaming");
+      if (ocrAbortController !== controller) return;
+      ocrProgress.stop();
       setOcrViewMode(ocrTextEditor.value.trim() ? "preview" : "edit");
       if (err.name === "AbortError" || controller.signal.aborted) {
         setProcessStatus("idle", "Extraction stopped.");
@@ -1090,7 +1157,7 @@
     const res = await API.extractKeywords(profile, text, signal);
     extractedKeywords = res.keywords || "";
     if (extractedKeywords) {
-      keywordsContent.textContent = extractedKeywords;
+      renderRich(keywordsContent, extractedKeywords);
       keywordsBox.classList.remove("hidden");
     }
     return extractedKeywords;
@@ -1117,34 +1184,34 @@
     solutionEmptyState.classList.add("hidden");
     solutionTruncatedNotice.classList.add("hidden");
     btnStopStream.classList.add("hidden");
-    solutionLoading.classList.remove("hidden");
+    solveProgress.start("Solving");
 
     let streamStarted = false;
-    let pendingStreamText = "";
-    let rafPending = false;
-    const flushStream = () => {
-      rafPending = false;
-      if (!pendingStreamText) return;
-      renderSolution(pendingStreamText);
-    };
+    const typer = createTyper((text) => {
+      solutionOutput.classList.add("streaming");
+      renderSolution(text);
+    });
+    controller.signal.addEventListener("abort", () => {
+      typer.cancel();
+      solutionOutput.classList.remove("streaming");
+    });
 
     const onChunk = (partialText) => {
       if (controller.signal.aborted) return;
       if (!streamStarted) {
         streamStarted = true;
-        solutionLoading.classList.add("hidden");
+        solveProgress.stop();
         solutionSection.classList.remove("hidden");
         btnStopStream.classList.remove("hidden");
       }
-      pendingStreamText = partialText;
-      if (!rafPending) {
-        rafPending = true;
-        requestAnimationFrame(flushStream);
-      }
+      typer.push(partialText);
     };
+    const onThought = (text) => !controller.signal.aborted && !streamStarted && solveProgress.think(text);
 
     try {
       let kw = extractedKeywords;
+      // Always the original picture: enhancing removes colours that figures may rely on
+      const image = chkSendImage.checked ? exportImage(false) : null;
       if (count > SOFT_TOKEN_LIMIT && chkAutoKeywords.checked && !kw) {
         kw = await runKeywordExtraction(profile, text, controller.signal);
       }
@@ -1160,27 +1227,37 @@
       const res = await executeWithProfileFallback(
         "solver",
         profile,
-        (p) => API.solveProblem(p, text, kw, controller.signal, onChunk, onSolveFallback),
+        (p) =>
+          API.solveProblem(p, text, kw, controller.signal, {
+            onChunk,
+            onThought,
+            onFallback: onSolveFallback,
+            image,
+          }),
         controller.signal
       );
 
+      await typer.finish();
       if (controller.signal.aborted) return;
+      solutionOutput.classList.remove("streaming");
       btnStopStream.classList.add("hidden");
       lastSolutionTruncated = Boolean(res.truncated);
       renderSolution(res.solution || "No solution returned.");
-      solutionLoading.classList.add("hidden");
+      solveProgress.stop();
       solutionSection.classList.remove("hidden");
-      const usedModel = formatModelDisplayName(res.model || profile.model);
+      const usedModel = answeredBy(res, profile);
+      const imageNote = image && !res.usedImage ? "\nThis model can't read images, so it only saw the text." : "";
       if (res.truncated) {
         solutionTruncatedNotice.classList.remove("hidden");
         setProcessStatus("idle", `Reached output limit (${usedModel}). Solve remaining questions separately.`);
       } else {
-        setProcessStatus("done", `Solved (${usedModel})!`);
+        setProcessStatus("done", `Solved (${usedModel})!${imageNote}${fallbackNote(profile.model, res)}`);
       }
       if (res.solution) {
         currentHistoryId = updateHistoryEntry(currentHistoryId, {
           imageDataUrl: loadedImageDataUrl,
           ocrText: text,
+          unsure: currentUnsure(),
           keywords: kw,
           solution: res.solution,
           truncated: Boolean(res.truncated),
@@ -1188,8 +1265,11 @@
         });
       }
     } catch (err) {
+      typer.cancel();
+      solutionOutput.classList.remove("streaming");
+      if (solveAbortController !== controller) return;
       btnStopStream.classList.add("hidden");
-      solutionLoading.classList.add("hidden");
+      solveProgress.stop();
       if (!streamStarted) solutionEmptyState.classList.remove("hidden");
       if (err.name === "AbortError" || controller.signal.aborted) {
         setProcessStatus("idle", "Solving stopped.");
@@ -1213,6 +1293,16 @@
     populateModelPickers();
     initCropperEvents();
     initImageInputs();
+
+    chkEnhance.checked = localStorage.getItem(ENHANCE_KEY) === "1";
+    chkEnhance.addEventListener("change", () => {
+      localStorage.setItem(ENHANCE_KEY, chkEnhance.checked ? "1" : "0");
+      renderCanvasImage(false);
+    });
+    chkSendImage.checked = localStorage.getItem(SEND_IMAGE_KEY) !== "0";
+    chkSendImage.addEventListener("change", () => {
+      localStorage.setItem(SEND_IMAGE_KEY, chkSendImage.checked ? "1" : "0");
+    });
 
     ocrModelPicker.addEventListener("change", () => {
       const store = API.loadStore();
@@ -1287,7 +1377,7 @@
       const ctrl = ocrAbortController;
       ocrAbortController = null;
       isExtracting = false;
-      ocrLoading.classList.add("hidden");
+      ocrProgress.stop();
       setOcrViewMode(ocrTextEditor.value.trim() ? "preview" : "edit");
       syncActionButtons();
       setProcessStatus("idle", "Extraction stopped.");
@@ -1300,7 +1390,7 @@
       solveAbortController = null;
       isSolving = false;
       btnStopStream.classList.add("hidden");
-      solutionLoading.classList.add("hidden");
+      solveProgress.stop();
       if (solutionSection.classList.contains("hidden")) {
         solutionEmptyState.classList.remove("hidden");
       }
@@ -1315,7 +1405,7 @@
       solveAbortController = null;
       isSolving = false;
       btnStopStream.classList.add("hidden");
-      solutionLoading.classList.add("hidden");
+      solveProgress.stop();
       updateTokenGuard();
       setProcessStatus("idle", "Solving stopped.");
       try {
@@ -1339,8 +1429,8 @@
       renderHistoryList();
     });
 
-    // Save workspace ONLY when navigating to API Keys page
-    document.querySelectorAll('a[href="./settings.html"]').forEach((link) => {
+    // Save workspace ONLY when navigating to another page of the app
+    document.querySelectorAll('a[href="./settings.html"], a[href="./bench.html"]').forEach((link) => {
       link.addEventListener("click", () => {
         saveSessionForSettingsReturn();
       });

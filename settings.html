@@ -12,7 +12,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261220" />
+  <link rel="stylesheet" href="./styles.css?v=20261225f" />
 </head>
 
 <body>
@@ -41,13 +41,13 @@
       </div>
 
       <div class="nav-actions">
-        <a href="./index.html" class="btn btn-glass" title="Back to Solver">
+        <a href="./index.html" class="btn btn-glass" title="Back to Solver" aria-label="Back">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m12 19-7-7 7-7" />
             <path d="M19 12H5" />
           </svg>
-          <span>Back</span>
+          <span class="btn-label">Back</span>
         </a>
         <button id="btnThemeToggle" class="btn btn-icon theme-toggle" type="button" title="Toggle Dark / Light mode"
           aria-label="Toggle Dark / Light mode">
@@ -90,11 +90,15 @@
           <div class="form-group">
             <label for="ocrModelSelect">Model</label>
             <select id="ocrModelSelect" class="glass-input"></select>
+            <div class="model-list-row">
+              <p id="ocrModelsStatus" class="field-hint" aria-live="polite"></p>
+              <button id="ocrModelsRefresh" type="button" class="btn btn-xs btn-glass">Update list</button>
+            </div>
           </div>
 
           <div class="form-group hidden" id="ocrCustomModelGroup">
             <label for="ocrCustomModel">New Model Name</label>
-            <input id="ocrCustomModel" type="text" class="glass-input" placeholder="e.g. gemini-3.0-pro" />
+            <input id="ocrCustomModel" type="text" class="glass-input" placeholder="e.g. gemini-helium" />
           </div>
 
           <div class="form-group hidden" id="ocrAccountIdGroup">
@@ -144,11 +148,15 @@
           <div class="form-group">
             <label for="solverModelSelect">Model</label>
             <select id="solverModelSelect" class="glass-input"></select>
+            <div class="model-list-row">
+              <p id="solverModelsStatus" class="field-hint" aria-live="polite"></p>
+              <button id="solverModelsRefresh" type="button" class="btn btn-xs btn-glass">Update list</button>
+            </div>
           </div>
 
           <div class="form-group hidden" id="solverCustomModelGroup">
             <label for="solverCustomModel">New Model Name</label>
-            <input id="solverCustomModel" type="text" class="glass-input" placeholder="e.g. deepseek-chat" />
+            <input id="solverCustomModel" type="text" class="glass-input" placeholder="e.g. deepseek-flash" />
           </div>
 
           <div class="form-group hidden" id="solverAccountIdGroup">
@@ -178,12 +186,21 @@
           <h3>Saved Solver Models</h3>
           <div id="solverSavedList" class="saved-list"></div>
         </div>
+
+        <div class="saved-section">
+          <h3>When a model fails</h3>
+          <label class="checkbox-label small">
+            <input type="checkbox" id="chkAutoSwitch" class="switch" />
+            <span>Automatically try my other saved models, including other providers</span>
+          </label>
+          <p class="field-hint">Applies to OCR and Solver. When off, you see the error of the model you picked.</p>
+        </div>
       </section>
     </main>
   </div>
 
-  <script src="./api.js?v=20261220"></script>
-  <script src="./settings.js?v=20261220"></script>
+  <script src="./api.js?v=20261225f"></script>
+  <script src="./settings.js?v=20261225f"></script>
 </body>
 
 </html>

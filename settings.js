@@ -24,6 +24,8 @@
     const baseInputEl = $(isOcr ? "ocrBaseUrl" : "solverBaseUrl");
     const keyInputEl = $(isOcr ? "ocrApiKey" : "solverApiKey");
     const keyHintEl = $(isOcr ? "ocrKeyHint" : "solverKeyHint");
+    const modelsStatusEl = $(isOcr ? "ocrModelsStatus" : "solverModelsStatus");
+    const modelsRefreshEl = $(isOcr ? "ocrModelsRefresh" : "solverModelsRefresh");
     const listEl = $(isOcr ? "ocrSavedList" : "solverSavedList");
 
     // Populate providers
@@ -39,6 +41,7 @@
       const pid = providerEl.value;
       const meta = providers.find((p) => p.id === pid);
       const models = API.getModelsFor(role, pid);
+      const previous = modelSelectEl.value;
 
       modelSelectEl.innerHTML = "";
       models.forEach((m) => {
@@ -51,6 +54,7 @@
       customOpt.value = CUSTOM_SENTINEL;
       customOpt.textContent = "+ Add custom model...";
       modelSelectEl.appendChild(customOpt);
+      if (models.includes(previous)) modelSelectEl.value = previous;
 
       customGroupEl.classList.add("hidden");
       customInputEl.value = "";
@@ -81,6 +85,48 @@
       API.enhanceSelect(modelSelectEl);
     }
 
+    function showModelsStatus(message = "") {
+      const pid = providerEl.value;
+      const live = API.getLiveModels(pid);
+      modelsRefreshEl.classList.toggle("hidden", !API.supportsLiveModels(pid));
+      if (message) modelsStatusEl.textContent = message;
+      else if (!API.supportsLiveModels(pid)) modelsStatusEl.textContent = "Built-in list";
+      else if (live) modelsStatusEl.textContent = `Live list, updated ${new Date(live.time).toLocaleString("en-GB")}`;
+      else modelsStatusEl.textContent = "Built-in list. Add a key to load the live one.";
+    }
+
+    function findKey(pid) {
+      const store = API.loadStore();
+      const saved = [...store.ocr, ...store.solver].find((p) => p.provider === pid);
+      return keyInputEl.value.trim() || saved?.apiKey || "";
+    }
+
+    async function refreshModels(manual) {
+      const pid = providerEl.value;
+      const key = findKey(pid);
+      if (!API.supportsLiveModels(pid)) return;
+      if (!manual && (!API.isLiveListStale(pid) || (!key && pid !== "openrouter"))) return;
+      showModelsStatus("Loading models...");
+      modelsRefreshEl.disabled = true;
+      let error = "";
+      try {
+        await API.refreshLiveModels(pid, key);
+        document.dispatchEvent(new Event("isearch:models"));
+      } catch (err) {
+        error = `Could not load the live list. ${err.message}`;
+      }
+      modelsRefreshEl.disabled = false;
+      if (providerEl.value === pid) showModelsStatus(error);
+    }
+
+    modelsRefreshEl.addEventListener("click", () => refreshModels(true));
+    // Either form may have loaded a new list
+    document.addEventListener("isearch:models", () => {
+      if (modelSelectEl.value !== CUSTOM_SENTINEL) syncModels();
+      showModelsStatus();
+      renderSaved();
+    });
+
     modelSelectEl.addEventListener("change", () => {
       if (modelSelectEl.value === CUSTOM_SENTINEL) {
         customGroupEl.classList.remove("hidden");
@@ -90,7 +136,11 @@
       }
     });
 
-    providerEl.addEventListener("change", syncModels);
+    providerEl.addEventListener("change", () => {
+      syncModels();
+      showModelsStatus();
+      refreshModels(false);
+    });
 
     function renderSaved() {
       const store = API.loadStore();
@@ -113,7 +163,18 @@
         const info = document.createElement("div");
         info.className = "saved-item-info";
         const meta = providers.find((p) => p.id === item.provider);
-        info.innerHTML = `<strong>${item.model}</strong><span class="muted">${meta ? meta.name : item.provider} &bull; ${maskKey(item.apiKey)}</span>`;
+        const nameEl = document.createElement("strong");
+        nameEl.textContent = item.model;
+        const detailEl = document.createElement("span");
+        detailEl.className = "muted";
+        detailEl.textContent = `${meta ? meta.name : item.provider} • ${maskKey(item.apiKey)}`;
+        info.append(nameEl, detailEl);
+        if (!API.isModelListed(item.provider, item.model)) {
+          const warnEl = document.createElement("span");
+          warnEl.className = "saved-item-warn";
+          warnEl.textContent = "Not in the provider's current list, it may have been removed";
+          info.append(warnEl);
+        }
 
         const delBtn = document.createElement("button");
         delBtn.type = "button";
@@ -182,10 +243,13 @@
       keyInputEl.value = "";
       syncModels();
       renderSaved();
+      refreshModels(false);
     });
 
     syncModels();
+    showModelsStatus();
     renderSaved();
+    refreshModels(false);
   }
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -199,6 +263,10 @@
         btn.textContent = show ? "Hide" : "Show";
       });
     });
+
+    const chkAutoSwitch = $("chkAutoSwitch");
+    chkAutoSwitch.checked = API.getAutoSwitch();
+    chkAutoSwitch.addEventListener("change", () => API.setAutoSwitch(chkAutoSwitch.checked));
 
     setupRoleForm("ocr");
     setupRoleForm("solver");

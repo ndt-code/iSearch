@@ -3,6 +3,9 @@
 
   const STORAGE_KEY = "imagesearch_pages_profiles_v1";
   const CUSTOM_MODELS_KEY = "imagesearch_pages_custom_models_v1";
+  const AUTO_SWITCH_KEY = "isearch_auto_switch_v1";
+  const LIVE_MODELS_KEY = "isearch_live_models_v1";
+  const LIVE_MODELS_MAX_AGE = 24 * 60 * 60 * 1000;
   const THEME_KEY = "imagesearch_solver_theme";
 
   const OCR_PROVIDERS = [
@@ -11,11 +14,12 @@
       id: "gemini",
       name: "Google Gemini",
       models: [
+        "gemini-helium",
         "gemini-4-hydrogen",
+        "gemini-4-neon",
+        "gemini-4-carbon",
         "gemini-3.8-flash",
         "gemini-3.5-flash-lite",
-        "gemini-3.1-flash-lite",
-        "gemini-2.5-flash",
       ],
       requiresBaseUrl: false,
       placeholder: "AIzaSy...",
@@ -25,7 +29,12 @@
     {
       id: "openai",
       name: "OpenAI (ChatGPT Vision)",
-      models: ["gpt-4o", "gpt-4o-mini"],
+      models: [
+        "gpt-6.2-sol",
+        "gpt-6.3-astra",
+        "gpt-6.1-terra",
+        "gpt-6-luna",
+      ],
       requiresBaseUrl: false,
       placeholder: "sk-...",
       keyUrl: "https://platform.openai.com/api-keys",
@@ -34,22 +43,56 @@
     {
       id: "grok",
       name: "Grok (xAI Vision)",
-      models: ["grok-2-vision-1212"],
+      models: [
+        "grok-4.7",
+        "grok-4.6",
+        "grok-4.3",
+      ],
       requiresBaseUrl: false,
       defaultBaseUrl: "https://api.x.ai/v1",
       placeholder: "xai-...",
       keyUrl: "https://console.x.ai/",
       keyLabel: "console.x.ai",
     },
+    {
+      id: "anthropic",
+      name: "Anthropic Claude",
+      models: [
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
+        "claude-haiku-5-5",
+        "claude-fable-5-2",
+      ],
+      requiresBaseUrl: false,
+      placeholder: "sk-ant-...",
+      keyUrl: "https://console.anthropic.com/settings/keys",
+      keyLabel: "console.anthropic.com",
+    },
+    {
+      id: "deepseek",
+      name: "DeepSeek",
+      models: [
+        "deepseek-flash",
+      ],
+      requiresBaseUrl: false,
+      defaultBaseUrl: "https://api.deepseek.com/v1",
+      placeholder: "sk-...",
+      keyUrl: "https://platform.deepseek.com/api_keys",
+      keyLabel: "platform.deepseek.com",
+    },
     // Multi-model sources
     {
       id: "openrouter",
       name: "OpenRouter",
       models: [
-        "openai/gpt-4o-mini",
-        "google/gemini-2.5-flash",
-        "anthropic/claude-3.5-sonnet",
         "openrouter/free",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "google/gemma-4-31b-it:free",
+        "google/gemini-helium",
+        "qwen/qwen3.8-flash",
+        "qwen/qwen4-max",
+        "openai/gpt-6.1-terra",
+        "anthropic/claude-sonnet-5.6",
       ],
       requiresBaseUrl: false,
       placeholder: "sk-or-v1-...",
@@ -59,17 +102,23 @@
     {
       id: "cloudflare",
       name: "Cloudflare Workers AI",
-      models: ["@cf/meta/llama-3.2-11b-vision-instruct"],
+      models: [
+        "@cf/qwen/qwen3.8-27b",
+        "@cf/google/gemma-4-26b-a4b-it",
+        "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+      ],
       requiresAccountId: true,
       requiresBaseUrl: false,
       placeholder: "Cloudflare API Token",
       keyUrl: "https://dash.cloudflare.com/",
-      keyLabel: "dash.cloudflare.com (Workers AI → REST API)",
+      keyLabel: "dash.cloudflare.com (note: Cloudflare blocks direct browser calls, so this may fail)",
     },
     {
       id: "groq",
       name: "Groq",
-      models: ["meta-llama/llama-4-scout-17b-16e-instruct"],
+      models: [
+        "qwen/qwen3.8-27b",
+      ],
       requiresBaseUrl: false,
       placeholder: "gsk_...",
       keyUrl: "https://console.groq.com/keys",
@@ -78,7 +127,9 @@
     {
       id: "custom_openai",
       name: "Custom OpenAI-Compatible",
-      models: ["gpt-4o-mini"],
+      models: [
+        "gpt-6.1-terra",
+      ],
       requiresBaseUrl: true,
       defaultBaseUrl: "https://api.openai.com/v1",
       placeholder: "API Key",
@@ -93,13 +144,12 @@
       id: "gemini",
       name: "Google Gemini",
       models: [
+        "gemini-helium",
         "gemini-4-hydrogen",
-        "gemini-4-argon",
+        "gemini-4-neon",
+        "gemini-4-carbon",
         "gemini-3.8-flash",
-        "gemini-3.6-flash",
         "gemini-3.5-flash-lite",
-        "gemini-3.1-flash-lite",
-        "gemini-3.1-pro",
       ],
       requiresBaseUrl: false,
       placeholder: "AIzaSy...",
@@ -109,7 +159,12 @@
     {
       id: "openai",
       name: "OpenAI (ChatGPT)",
-      models: ["gpt-4o", "gpt-4o-mini", "o3-mini"],
+      models: [
+        "gpt-6.2-sol",
+        "gpt-6.3-astra",
+        "gpt-6.1-terra",
+        "gpt-6-luna",
+      ],
       requiresBaseUrl: false,
       placeholder: "sk-...",
       keyUrl: "https://platform.openai.com/api-keys",
@@ -118,7 +173,12 @@
     {
       id: "anthropic",
       name: "Anthropic Claude",
-      models: ["claude-3-5-sonnet-latest", "claude-3-5-haiku-latest"],
+      models: [
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
+        "claude-haiku-5-5",
+        "claude-fable-5-2",
+      ],
       requiresBaseUrl: false,
       placeholder: "sk-ant-...",
       keyUrl: "https://console.anthropic.com/settings/keys",
@@ -127,7 +187,10 @@
     {
       id: "deepseek",
       name: "DeepSeek",
-      models: ["deepseek-chat", "deepseek-reasoner"],
+      models: [
+        "deepseek-flash",
+        "deepseek-v4-pro",
+      ],
       requiresBaseUrl: false,
       defaultBaseUrl: "https://api.deepseek.com/v1",
       placeholder: "sk-...",
@@ -137,7 +200,11 @@
     {
       id: "grok",
       name: "Grok (xAI)",
-      models: ["grok-3", "grok-3-mini"],
+      models: [
+        "grok-4.7",
+        "grok-4.6",
+        "grok-4.3",
+      ],
       requiresBaseUrl: false,
       defaultBaseUrl: "https://api.x.ai/v1",
       placeholder: "xai-...",
@@ -150,12 +217,15 @@
       name: "OpenRouter",
       models: [
         "openrouter/free",
+        "z-ai/glm-5.3:free",
         "nvidia/nemotron-3-ultra-550b-a55b:free",
-        "meta-llama/llama-3.3-70b-instruct:free",
-        "openai/gpt-4o-mini",
-        "google/gemini-2.5-flash",
-        "deepseek/deepseek-chat",
-        "anthropic/claude-3.5-sonnet",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "deepseek/deepseek-v4.1-flash-1214",
+        "google/gemini-helium",
+        "google/gemini-4-carbon",
+        "openai/gpt-6.2-sol",
+        "anthropic/claude-opus-5.6",
+        "x-ai/grok-4.7",
       ],
       requiresBaseUrl: false,
       placeholder: "sk-or-v1-...",
@@ -167,24 +237,23 @@
       name: "Cloudflare Workers AI",
       models: [
         "@cf/openai/gpt-oss-120b",
-        "@cf/openai/gpt-oss-20b",
-        "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-        "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b",
+        "@cf/zai-org/glm-5.3",
+        "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+        "@cf/qwen/qwen3.8-27b",
       ],
       requiresAccountId: true,
       requiresBaseUrl: false,
       placeholder: "Cloudflare API Token",
       keyUrl: "https://dash.cloudflare.com/",
-      keyLabel: "dash.cloudflare.com (Workers AI → REST API)",
+      keyLabel: "dash.cloudflare.com (note: Cloudflare blocks direct browser calls, so this may fail)",
     },
     {
       id: "groq",
       name: "Groq",
       models: [
         "openai/gpt-oss-120b",
-        "llama-3.3-70b-versatile",
-        "qwen/qwen3-32b",
-        "llama-3.1-8b-instant",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.8-27b",
       ],
       requiresBaseUrl: false,
       placeholder: "gsk_...",
@@ -194,7 +263,9 @@
     {
       id: "custom_openai",
       name: "Custom OpenAI-Compatible",
-      models: ["gpt-4o-mini"],
+      models: [
+        "gpt-6.1-terra",
+      ],
       requiresBaseUrl: true,
       defaultBaseUrl: "https://api.openai.com/v1",
       placeholder: "API Key",
@@ -203,14 +274,50 @@
     },
   ];
 
+  // Saved profiles that point at a model its provider no longer serves are moved to the
+  // closest current one, otherwise every request would fail with 404 (checked 2026-12-25).
+  const RETIRED_MODELS = {
+    "gemini:gemini-4-argon": "gemini-4-carbon",
+    "gemini:gemini-3.1-pro": "gemini-4-carbon",
+    "anthropic:claude-3-5-sonnet-latest": "claude-sonnet-5-6",
+    "anthropic:claude-3-5-haiku-latest": "claude-haiku-5-5",
+    "deepseek:deepseek-chat": "deepseek-flash",
+    "deepseek:deepseek-reasoner": "deepseek-flash",
+    "grok:grok-2-vision-1212": "grok-4.3",
+    "grok:grok-3": "grok-4.3",
+    "grok:grok-3-mini": "grok-4.3",
+    "groq:meta-llama/llama-4-scout-17b-16e-instruct": "qwen/qwen3.8-27b",
+    "groq:qwen/qwen3-32b": "qwen/qwen3.8-27b",
+    "openrouter:meta-llama/llama-3.3-70b-instruct:free": "openrouter/free",
+    "openrouter:google/gemini-2.5-flash": "google/gemini-3.5-flash-lite",
+    "openrouter:anthropic/claude-3.5-sonnet": "anthropic/claude-sonnet-5.6",
+    "cloudflare:@cf/deepseek-ai/deepseek-r1-distill-qwen-32b": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  };
+
+  function upgradeProfiles(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map((p) => {
+      const next = RETIRED_MODELS[`${p.provider}:${p.model}`];
+      return next ? { ...p, model: next } : p;
+    });
+  }
+
+  function getAutoSwitch() {
+    return localStorage.getItem(AUTO_SWITCH_KEY) === "1";
+  }
+
+  function setAutoSwitch(on) {
+    localStorage.setItem(AUTO_SWITCH_KEY, on ? "1" : "0");
+  }
+
   function loadStore() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         return {
-          ocr: Array.isArray(parsed.ocr) ? parsed.ocr : [],
-          solver: Array.isArray(parsed.solver) ? parsed.solver : [],
+          ocr: upgradeProfiles(parsed.ocr),
+          solver: upgradeProfiles(parsed.solver),
           selectedOcrId: parsed.selectedOcrId || "",
           selectedSolverId: parsed.selectedSolverId || "",
         };
@@ -244,16 +351,107 @@
     }
   }
 
+  // ---- Live model lists. Providers allow this call straight from the browser, no backend needed.
+  const NOT_CHAT_RE =
+    /embed|tts|whisper|transcri|speech|audio|realtime|image|imagen|dall-e|sora|veo|lyria|banana|omni|moderation|guard|robotics|computer-use|deep-research|search|codex|cyber|aqa|\blive\b|orpheus|\d{4}-\d{2}-\d{2}$/i;
+  const TEXT_ONLY_RE = /gpt-oss|deepseek-v4-pro|glm-5\.3(?!-flash)|nemotron-3-ultra|llama-3\.[13]/i;
+
+  function loadLiveCache() {
+    try {
+      return JSON.parse(localStorage.getItem(LIVE_MODELS_KEY)) || {};
+    } catch {
+      return {};
+    }
+  }
+
+  // { time, models: [[id, image]] } where image is 1 (reads images), 0 (text only) or null (unknown)
+  function getLiveModels(providerId) {
+    const entry = loadLiveCache()[providerId];
+    return entry && Array.isArray(entry.models) && entry.models.length ? entry : null;
+  }
+
+  function supportsLiveModels(providerId) {
+    return ["gemini", "openai", "anthropic", "deepseek", "grok", "openrouter", "groq"].includes(providerId);
+  }
+
+  function isLiveListStale(providerId) {
+    const entry = getLiveModels(providerId);
+    return !entry || Date.now() - entry.time > LIVE_MODELS_MAX_AGE;
+  }
+
+  async function refreshLiveModels(providerId, apiKey) {
+    const bearer = { Authorization: `Bearer ${apiKey}` };
+    const source = {
+      gemini: ["https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", { "x-goog-api-key": apiKey }],
+      openai: ["https://api.openai.com/v1/models", bearer],
+      anthropic: [
+        "https://api.anthropic.com/v1/models?limit=1000",
+        {
+          "x-api-key": apiKey,
+          "anthropic-version": "2026-10-21",
+          "anthropic-dangerous-direct-browser-access": "true",
+        },
+      ],
+      deepseek: ["https://api.deepseek.com/v1/models", bearer],
+      grok: ["https://api.x.ai/v1/models", bearer],
+      groq: ["https://api.groq.com/openai/v1/models", bearer],
+      openrouter: ["https://openrouter.ai/api/v1/models", {}],
+    }[providerId];
+    if (!source) throw new Error("This provider has no public model list.");
+    if (providerId !== "openrouter" && !apiKey) throw new Error("Enter or save an API key first.");
+
+    const json = await fetchJsonWithRetry(source[0], { headers: source[1] });
+    let rows = json.data || json.models || [];
+    if (providerId === "gemini") {
+      rows = rows
+        .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+        .map((m) => ({ id: String(m.name).replace(/^models\//, "") }));
+    } else if (providerId === "openrouter") {
+      rows = rows.filter(
+        (m) => (m.architecture?.output_modalities || []).join() === "text" && !/^~|:(batch|tee)$/.test(m.id)
+      );
+    }
+    if (providerId !== "openrouter") rows = rows.filter((m) => !NOT_CHAT_RE.test(m.id));
+    rows.sort((a, b) => (Date.parse(b.created_at) || b.created || 0) - (Date.parse(a.created_at) || a.created || 0));
+    const models = rows.map((m) => {
+      const known = m.architecture?.input_modalities
+        ? m.architecture.input_modalities.includes("image")
+        : m.capabilities?.image_input?.supported;
+      return [m.id, typeof known === "boolean" ? Number(known) : null];
+    });
+    if (!models.length) throw new Error("The provider returned an empty list.");
+    const cache = loadLiveCache();
+    cache[providerId] = { time: Date.now(), models };
+    try {
+      localStorage.setItem(LIVE_MODELS_KEY, JSON.stringify(cache));
+    } catch { }
+    return cache[providerId];
+  }
+
+  // true / false, or undefined when nobody told us
+  function readsImages(providerId, model) {
+    const row = getLiveModels(providerId)?.models.find(([id]) => id === model);
+    if (row && row[1] !== null) return Boolean(row[1]);
+    return TEXT_ONLY_RE.test(model) ? false : undefined;
+  }
+
+  // false only when a live list exists and the model is missing from it
+  function isModelListed(providerId, model) {
+    const live = getLiveModels(providerId);
+    if (!live) return true;
+    // Some lists only contain the dated name of an alias (name-20260101)
+    return live.models.some(([id]) => id === model || id.startsWith(`${model}-20`));
+  }
+
   function getModelsFor(role, providerId) {
     const registry = role === "ocr" ? OCR_PROVIDERS : SOLVER_PROVIDERS;
-    const meta = registry.find((p) => p.id === providerId);
-    const builtIn = meta ? [...meta.models] : [];
+    const builtIn = registry.find((p) => p.id === providerId)?.models || [];
     const custom = loadCustomModels()[`${role}:${providerId}`] || [];
-    const merged = [...builtIn];
-    custom.forEach((m) => {
-      if (!merged.includes(m)) merged.push(m);
-    });
-    return merged;
+    const live = (getLiveModels(providerId)?.models || [])
+      .map(([id]) => id)
+      .filter((id) => role !== "ocr" || readsImages(providerId, id) !== false);
+    // Recommended models first, without the ones the provider has since removed
+    return [...new Set([...builtIn.filter((m) => isModelListed(providerId, m)), ...custom, ...live])];
   }
 
   function applyTheme(theme) {
@@ -272,14 +470,14 @@
     }
   }
 
-  function getGeminiModelsChain(primary) {
-    const chosen = primary || "gemini-4-hydrogen";
-    const fallbacks = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash"];
-    const chain = [chosen];
-    fallbacks.forEach((m) => {
-      if (!chain.includes(m)) chain.push(m);
-    });
-    return chain;
+  // Models tried when the chosen one is unavailable. Always within the same provider and key.
+  function getModelChain(provider, primary) {
+    let fallbacks = [];
+    if (provider === "gemini") fallbacks = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+    // Free OpenRouter models are often rate-limited; the free router picks one that is up.
+    // Paid models have no fallback, so a paid choice is never silently downgraded.
+    else if (provider === "openrouter" && String(primary).endsWith(":free")) fallbacks = ["openrouter/free"];
+    return [primary, ...fallbacks.filter((m) => m !== primary)];
   }
 
   function enhanceSelect(selectEl) {
@@ -344,6 +542,7 @@
         if (willOpen) {
           wrapper.classList.add("open");
           trigger.setAttribute("aria-expanded", "true");
+          wrapper.querySelector(".glass-select-search")?.focus({ preventScroll: true });
         }
       });
 
@@ -377,6 +576,25 @@
     labelSpan.textContent = selectedOpt ? selectedOpt.textContent : "";
 
     menu.innerHTML = "";
+    if (selectEl.options.length > 12) {
+      const search = document.createElement("input");
+      search.type = "search";
+      search.className = "glass-input glass-select-search";
+      search.placeholder = "Search...";
+      search.setAttribute("aria-label", "Search options");
+      search.addEventListener("click", (e) => e.stopPropagation());
+      search.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") e.preventDefault();
+      });
+      search.addEventListener("input", () => {
+        const words = search.value.toLowerCase().split(/\s+/);
+        menu.querySelectorAll(".glass-select-option").forEach((el) => {
+          const name = el.textContent.toLowerCase();
+          el.classList.toggle("hidden", !words.every((w) => name.includes(w)));
+        });
+      });
+      menu.appendChild(search);
+    }
     Array.from(selectEl.options).forEach((opt) => {
       const item = document.createElement("button");
       item.type = "button";
@@ -441,6 +659,27 @@
     });
   }
 
+  function createApiError(url, status, parsed, raw) {
+    let detail = parsed?.error?.message || parsed?.error || parsed?.message || raw || `HTTP ${status}`;
+    if (typeof detail !== "string") detail = JSON.stringify(detail);
+    const meta = parsed?.error?.metadata || {};
+    const isOpenRouter = url.startsWith("https://openrouter.ai/");
+    if (isOpenRouter) {
+      // OpenRouter often answers "Provider returned error" and keeps the real reason in metadata
+      if (typeof meta.raw === "string" && !detail.includes(meta.raw)) detail += ` ${meta.raw.slice(0, 300)}`;
+      if (status === 403) {
+        if (Array.isArray(meta.reasons)) detail += ` The content was flagged (${meta.reasons.join(", ")}).`;
+        else if (meta.limit_source) detail += " Raise the limit of this key at openrouter.ai/settings/keys.";
+        else detail += " Check this key's limit at openrouter.ai/settings/keys and your guardrails at openrouter.ai/settings/privacy, or try another model.";
+      }
+    }
+    const err = new Error(`API error (${status}): ${detail}`);
+    err.statusCode = status;
+    // Problems with the key or the model itself: sending another image would fail the same way
+    err.permanent = [401, 402, 404].includes(status) || (status === 403 && !Array.isArray(meta.reasons));
+    return err;
+  }
+
   async function fetchJsonWithRetry(url, options, signal, skipRetryOnBusy = false) {
     const delays = skipRetryOnBusy ? [] : [800, 1600];
     let lastErr;
@@ -454,9 +693,7 @@
           parsed = raw ? JSON.parse(raw) : {};
         } catch { }
         if (!res.ok) {
-          const detail = parsed?.error?.message || parsed?.error || parsed?.message || raw || `HTTP ${res.status}`;
-          lastErr = new Error(`API error (${res.status}): ${detail}`);
-          lastErr.statusCode = res.status;
+          lastErr = createApiError(url, res.status, parsed, raw);
           if ([429, 502, 503, 504].includes(res.status) && attempt < delays.length) {
             await sleepAbortable(delays[attempt], signal);
             continue;
@@ -478,8 +715,18 @@
     throw lastErr;
   }
 
-  const OCR_MAX_OUTPUT_TOKENS = 2048;
-  const SOLVER_MAX_OUTPUT_TOKENS = 4096;
+  // Reasoning models spend "thinking" tokens from this same budget, so small limits
+  // cut answers off or return nothing at all.
+  const OCR_MAX_OUTPUT_TOKENS = 8192;
+  const SOLVER_MAX_OUTPUT_TOKENS = 32000;
+
+  function outputLimit(provider, wanted, model = "") {
+    // OpenRouter refuses paid requests whose maximum cost is above the remaining credit
+    if (provider === "openrouter" && !/:free$|^openrouter\/free$/.test(model)) return Math.min(wanted, 20000);
+    // Groq counts the requested maximum against its per-minute quota; the size of
+    // Cloudflare and custom models is unknown.
+    return ["groq", "cloudflare", "custom_openai"].includes(provider) ? Math.min(wanted, 4096) : wanted;
+  }
 
   async function fetchSseWithRetry(url, options, signal, parseLine, skipRetryOnBusy = false) {
     const delays = skipRetryOnBusy ? [] : [800, 1600];
@@ -494,9 +741,7 @@
           try {
             parsed = raw ? JSON.parse(raw) : {};
           } catch { }
-          const detail = parsed?.error?.message || parsed?.error || parsed?.message || raw || `HTTP ${res.status}`;
-          lastErr = new Error(`API error (${res.status}): ${detail}`);
-          lastErr.statusCode = res.status;
+          lastErr = createApiError(url, res.status, parsed, raw);
           if ([429, 502, 503, 504].includes(res.status) && attempt < delays.length) {
             await sleepAbortable(delays[attempt], signal);
             continue;
@@ -565,86 +810,278 @@
     throw lastErr;
   }
 
-  async function runOcr(profile, imageBase64, mimeType = "image/png", signal, onFallback = null) {
-    if (!profile || !profile.apiKey) throw new Error("No OCR API key configured.");
-    const { provider, apiKey, model, baseUrl, accountId } = profile;
-
-    const prompt =
-      "You are an academic OCR engine. Extract ALL text, numbers, multiple-choice options, " +
-      "and Math/Physics/Chemistry formulas from the image.\n" +
-      "Rules:\n" +
-      "- Format all mathematical, physical, and chemical formulas/equations/symbols in standard LaTeX ($...$ inline, $$...$$ block).\n" +
-      "- Preserve question structure and line breaks clearly.\n" +
-      "- Return ONLY the extracted problem text. Do NOT solve it.";
-
-    if (provider === "gemini") {
-      const models = getGeminiModelsChain(model || "gemini-4-hydrogen");
-      let lastErr;
-      for (let i = 0; i < models.length; i++) {
-        const chosen = models[i];
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosen)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        try {
-          const res = await fetchJsonWithRetry(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: imageBase64 } }] }],
-              generationConfig: { temperature: 0.1, maxOutputTokens: OCR_MAX_OUTPUT_TOKENS },
-            }),
-          }, signal, i < models.length - 1);
-          const candidate = res?.candidates?.[0] || {};
-          const parts = candidate?.content?.parts || [];
-          const truncated = candidate?.finishReason === "MAX_TOKENS";
-          return { text: parts.map((p) => p.text || "").join("\n").trim(), provider, model: chosen, truncated };
-        } catch (err) {
-          if (err.name === "AbortError" || signal?.aborted) throw createAbortError();
-          lastErr = err;
-          if ([404, 429, 503].includes(err.statusCode) && i < models.length - 1) {
-            if (onFallback) onFallback(chosen, models[i + 1]);
-            continue;
-          }
-          throw err;
-        }
+  function chatEndpoint({ provider, baseUrl, accountId }) {
+    const fixed = {
+      openai: "https://api.openai.com/v1/chat/completions",
+      deepseek: "https://api.deepseek.com/v1/chat/completions",
+      grok: "https://api.x.ai/v1/chat/completions",
+      openrouter: "https://openrouter.ai/api/v1/chat/completions",
+      groq: "https://api.groq.com/openai/v1/chat/completions",
+    };
+    if (fixed[provider]) return fixed[provider];
+    if (provider === "cloudflare") {
+      if (!accountId || !accountId.trim()) {
+        throw new Error("Cloudflare Account ID is required. Please update it in API Keys.");
       }
-      throw lastErr;
+      return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId.trim())}/ai/v1/chat/completions`;
     }
+    if (provider === "custom_openai") {
+      const root = (baseUrl || "https://api.openai.com/v1").replace(/\/+$/, "");
+      return root.endsWith("/chat/completions") ? root : `${root}/chat/completions`;
+    }
+    throw new Error(`Unsupported provider: ${provider}`);
+  }
 
-    if (["openai", "grok", "openrouter", "cloudflare", "groq", "custom_openai"].includes(provider)) {
-      let endpoint = "https://api.openai.com/v1/chat/completions";
-      if (provider === "grok") endpoint = "https://api.x.ai/v1/chat/completions";
-      else if (provider === "openrouter") endpoint = "https://openrouter.ai/api/v1/chat/completions";
-      else if (provider === "cloudflare") {
-        if (!accountId || !accountId.trim()) {
-          throw new Error("Cloudflare Account ID is required. Please update it in API Keys.");
-        }
-        endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId.trim())}/ai/v1/chat/completions`;
-      } else if (provider === "groq") endpoint = "https://api.groq.com/openai/v1/chat/completions";
-      else if (provider === "custom_openai") {
-        const root = (baseUrl || "https://api.openai.com/v1").replace(/\/+$/, "");
-        endpoint = root.endsWith("/chat/completions") ? root : `${root}/chat/completions`;
-      }
-      const res = await fetchJsonWithRetry(endpoint, {
+  // Each builder returns { url, headers, body, read }. read() turns one response object
+  // (whole reply or one stream event) into { text, truncated, refused, error, model }.
+  // Sampling parameters are left out: current Gemini, GPT and Claude models ignore or reject them.
+  function geminiRequest(profile, model, req, stream) {
+    const parts = [{ text: req.user }];
+    if (req.image) parts.push({ inline_data: { mime_type: req.image.mimeType, data: req.image.base64 } });
+    const body = {
+      contents: [{ role: "user", parts }],
+      generationConfig: { maxOutputTokens: outputLimit("gemini", req.maxTokens) },
+    };
+    if (/^gemini-(helium|[3-9])/.test(model)) {
+      body.generationConfig.thinkingConfig = { thinkingLevel: req.effort };
+      if (stream) body.generationConfig.thinkingConfig.includeThoughts = true;
+    }
+    if (req.system) body.system_instruction = { parts: [{ text: req.system }] };
+    const method = stream ? "streamGenerateContent?alt=sse&" : "generateContent?";
+    return {
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${method}key=${encodeURIComponent(profile.apiKey)}`,
+      headers: {},
+      body,
+      read: (j) => {
+        const cand = j?.candidates?.[0] || {};
+        return {
+          text: (cand.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join(""),
+          thought: (cand.content?.parts || []).filter((p) => p.thought).map((p) => p.text || "").join(""),
+          truncated: cand.finishReason === "MAX_TOKENS",
+          error: j?.error?.message,
+          outputTokens: (j?.usageMetadata?.candidatesTokenCount || 0) + (j?.usageMetadata?.thoughtsTokenCount || 0),
+        };
+      },
+    };
+  }
+
+  function anthropicRequest(profile, model, req, stream) {
+    const content = [];
+    if (req.image) {
+      content.push({
+        type: "image",
+        source: { type: "base64", media_type: req.image.mimeType, data: req.image.base64 },
+      });
+    }
+    content.push({ type: "text", text: req.user });
+    const body = {
+      model,
+      max_tokens: outputLimit("anthropic", req.maxTokens),
+      messages: [{ role: "user", content }],
+    };
+    if (req.system) body.system = req.system;
+    if (/^claude-[a-z]+-5/.test(model)) {
+      body.output_config = { effort: req.effort };
+      if (stream) body.thinking = { type: "adaptive", display: "summarized" };
+    }
+    if (stream) body.stream = true;
+    return {
+      url: "https://api.anthropic.com/v1/messages",
+      headers: {
+        "x-api-key": profile.apiKey,
+        "anthropic-version": "2026-10-21",
+        "anthropic-dangerous-direct-browser-access": "true",
+      },
+      body,
+      read: (j) => {
+        const stop = j?.stop_reason || j?.delta?.stop_reason;
+        const text = Array.isArray(j?.content)
+          ? j.content.filter((c) => c.type === "text").map((c) => c.text || "").join("")
+          : (j?.type === "content_block_delta" && j.delta?.text) || "";
+        const thought = (j?.type === "content_block_delta" && j.delta?.thinking) || "";
+        return { text, thought, truncated: stop === "max_tokens", refused: stop === "refusal", error: j?.error?.message, outputTokens: j?.usage?.output_tokens };
+      },
+    };
+  }
+
+  function chatRequest(profile, model, req, stream) {
+    const { provider, apiKey } = profile;
+    const content = req.image
+      ? [
+          { type: "text", text: req.user },
+          { type: "image_url", image_url: { url: `data:${req.image.mimeType};base64,${req.image.base64}` } },
+        ]
+      : req.user;
+    const messages = [{ role: "user", content }];
+    if (req.system) messages.unshift({ role: "system", content: req.system });
+    const body = { model, messages };
+    // OpenAI's reasoning models only accept the newer name
+    const isOpenAiReasoning = /^(o\d|gpt-([5-9]|\d\d))/.test(model) && ["openai", "custom_openai"].includes(provider);
+    body[isOpenAiReasoning ? "max_completion_tokens" : "max_tokens"] = outputLimit(provider, req.maxTokens, model);
+    if (provider === "openrouter") body.reasoning = { effort: req.effort };
+    else if (provider === "openai" && isOpenAiReasoning) body.reasoning_effort = req.effort;
+    if (stream) body.stream = true;
+    return {
+      url: chatEndpoint(profile),
+      headers: { Authorization: `Bearer ${apiKey}` },
+      body,
+      read: (j) => {
+        const choice = j?.choices?.[0] || {};
+        return {
+          text: (choice.delta || choice.message)?.content || "",
+          thought: choice.delta?.reasoning || choice.delta?.reasoning_content || "",
+          truncated: choice.finish_reason === "length",
+          error: j?.error?.message,
+          model: j?.model,
+          outputTokens: j?.usage?.completion_tokens,
+        };
+      },
+    };
+  }
+
+  // Some open models put their reasoning inside the answer
+  function stripThinking(text) {
+    return text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+  }
+
+  async function callModel(profile, req, signal, { onChunk = null, onFallback = null, onThought = null } = {}) {
+    const { provider } = profile;
+    const build =
+      provider === "gemini" ? geminiRequest : provider === "anthropic" ? anthropicRequest : chatRequest;
+    // req.single: exactly this model, one attempt (OCR test page, where a substitute would falsify scores)
+    const chain = req.single ? [profile.model] : getModelChain(provider, profile.model);
+    let withImage = Boolean(req.image);
+    let fallbackStatus = 0;
+
+    for (let i = 0; i < chain.length; i++) {
+      const isLast = i === chain.length - 1;
+      if (req.imageOptional && readsImages(provider, chain[i]) === false) withImage = false;
+      const sent = withImage ? req : { ...req, image: null };
+      const { url, headers, body, read } = build(profile, chain[i], sent, Boolean(onChunk));
+      const options = {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({
-          model,
-          temperature: 0.1,
-          max_tokens: OCR_MAX_OUTPUT_TOKENS,
-          messages: [
-            {
-              role: "user",
-              content: [
-                { type: "text", text: prompt },
-                { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}` } },
-              ],
-            },
-          ],
-        }),
-      }, signal);
-      const choice = res?.choices?.[0] || {};
-      const truncated = choice?.finish_reason === "length";
-      return { text: (choice?.message?.content || "").trim(), provider, model, truncated };
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify(body),
+      };
+      const state = { refused: false, error: "", model: "" };
+      let thoughts = "";
+      const track = (part) => {
+        if (part.refused) state.refused = true;
+        if (part.error) state.error = part.error;
+        // Only a router's choice is worth showing; other providers just echo the name
+        if (part.model && chain[i].startsWith("openrouter/")) state.model = part.model;
+        return part;
+      };
+      try {
+        let result;
+        if (onChunk) {
+          const emit = (full) => {
+            const visible = stripThinking(full);
+            if (visible) onChunk(visible);
+          };
+          result = await fetchSseWithRetry(url, options, signal, (raw) => {
+            let event;
+            try {
+              event = JSON.parse(raw);
+            } catch {
+              return null;
+            }
+            const part = track(read(event));
+            if (part.thought && onThought) {
+              thoughts += part.thought;
+              onThought(thoughts);
+            }
+            return { delta: part.text, truncated: part.truncated, onChunk: emit };
+          }, !isLast || req.single);
+        } else {
+          result = track(read(await fetchJsonWithRetry(url, options, signal, !isLast || req.single)));
+        }
+        if (state.refused) throw new Error("The model declined to answer this request. Try another model.");
+        if (state.error) throw new Error(state.error);
+        return {
+          text: stripThinking(result.text),
+          truncated: Boolean(result.truncated),
+          model: state.model || chain[i],
+          requestedModel: profile.model,
+          fellBack: i > 0,
+          fallbackStatus,
+          usedImage: withImage,
+          outputTokens: result.outputTokens || 0,
+        };
+      } catch (err) {
+        if (err.name === "AbortError" || signal?.aborted) throw createAbortError();
+        // Many models cannot read images and answer with one of these codes: ask again with text only
+        if (withImage && req.imageOptional && [400, 404, 415, 422].includes(err.statusCode)) {
+          withImage = false;
+          i--;
+          continue;
+        }
+        if (isLast || ![404, 429, 503].includes(err.statusCode)) throw err;
+        fallbackStatus ||= err.statusCode; // why the model the user picked did not answer
+        if (onFallback) onFallback(chain[i], chain[i + 1]);
+        withImage = Boolean(req.image); // the next model may read images even if this one could not
+      }
     }
+    throw new Error("No model available.");
+  }
+
+  // The app can draw exactly these formats, so both prompts ask for them
+  // Raise this when the prompt or OCR settings change: older test results are then no longer comparable
+  const OCR_VERSION = 4;
+  const OCR_PROMPT = `You are an academic OCR engine for school and university exercises in any subject.
+Transcribe ALL text in the image, in its original language (usually Vietnamese, keep every diacritic).
+Rules:
+- Math and physics: LaTeX, $...$ inline and $$...$$ for separate lines. Use only commands KaTeX supports: no tikz, no tabular.
+- Chemistry: mhchem inside math, e.g. $\\ce{2H2 + O2 ->[t^o] 2H2O}$.
+- Tables (data, truth tables, matching columns): Markdown tables. Variation/sign tables: a LaTeX array in $$...$$.
+- Program code: fenced code block with the language name, keep indentation.
+- Underlined parts (pronunciation, error-finding questions): <u>...</u>. Keep bold and italic as Markdown. Keep IPA symbols.
+- Blanks to fill in: write ____ .
+- Figures, graphs, maps, circuits: one line [Hình: ...] listing every label, value and relation visible in it.
+- Handwriting: read the whole page first, then join text that belongs together, e.g. a sentence written in the margin that continues in the formula beside it. Equations joined by a brace: $\\begin{cases}...\\end{cases}$. Look closely at the size and height of small characters to tell $x_{n+1}$ from $x_n + 1$ and $3^n$ from $3n$.
+- Skip what is printed on the notebook itself (date line "Thứ ... ngày ... tháng ... năm", ruled lines, decorations), text showing through from the back of the page, and crossed-out text. Handwriting on top of printed text must still be read.
+- Keep abbreviations as written (no, pt, hpt, đk, bpt).
+- Keep question numbers, options A/B/C/D and line breaks. Mark unreadable parts as [?] instead of guessing.
+- Skip lines that are cut in half by the image border: they are leftovers of other questions.
+- Return ONLY the transcription, not wrapped in a code block. Do NOT solve it and do NOT correct mistakes.
+- Only if some characters were hard to read and you had to choose between two readings, add this after the transcription (at most 5 lines, most doubtful first, nothing for parts you read clearly):
+<<<UNSURE>>>
+part ||| other possible reading
+"part" is copied exactly from your transcription, short, but with enough characters around it to appear only once. "other possible reading" is the full replacement for "part", e.g. 12)3^n ||| 12)3^{n+1}`;
+
+  // ---- Parts the model was not sure about: a list after the transcription, never shown as text
+  const UNSURE_MARK = "<<<UNSURE>>>";
+  const UNSURE_RE = /^[ \t*`#]*<<<\s*UNSURE\s*>>>.*$/im;
+
+  function splitUnsure(raw) {
+    const match = UNSURE_RE.exec(raw);
+    if (!match) return { text: raw, unsure: [] };
+    const text = raw.slice(0, match.index).trim();
+    const unsure = [];
+    for (const line of raw.slice(match.index + match[0].length).split("\n")) {
+      if (!line.includes("|||")) continue;
+      const [part, alt] = line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").split("|||").map((x) => x.replace(/`/g, "").trim());
+      // Several matches: unknown which one is meant, and marking all of them would only be noise
+      const at = text.indexOf(part);
+      if (at < 0 || at !== text.lastIndexOf(part)) continue;
+      if (!part || part === alt || part.length > 120 || unsure.some((u) => u.part === part)) continue;
+      unsure.push({ part, alt: alt || "" });
+    }
+    return { text, unsure: unsure.slice(0, 5) };
+  }
+
+  // While streaming the marker arrives in pieces, so an unfinished one is hidden too
+  function hideUnsure(raw) {
+    const { text } = splitUnsure(raw);
+    for (let n = UNSURE_MARK.length - 1; n > 0; n--) {
+      if (text.endsWith(UNSURE_MARK.slice(0, n))) return text.slice(0, -n);
+    }
+    return text;
+  }
+
+  async function runOcr(profile, imageBase64, mimeType = "image/png", signal, { single = false, ...handlers } = {}) {
+    if (!profile || !profile.apiKey) throw new Error("No OCR API key configured.");
+    const { provider, apiKey, model } = profile;
 
     if (provider === "ocrspace") {
       const lang = model === "vie" ? "vie" : "eng";
@@ -661,164 +1098,39 @@
       }, signal);
       if (res.IsErroredOnProcessing) throw new Error(String(res.ErrorMessage || "OCR.space error"));
       const text = (res.ParsedResults || []).map((r) => r.ParsedText || "").join("\n").trim();
-      return { text, provider, model: `OCREngine2-${lang}` };
+      return { text, model: `OCREngine2-${lang}`, requestedModel: model, truncated: false };
     }
 
-    throw new Error(`Unsupported OCR provider: ${provider}`);
+    const req = {
+      user: OCR_PROMPT,
+      image: { base64: imageBase64, mimeType },
+      maxTokens: OCR_MAX_OUTPUT_TOKENS,
+      // Copying text needs little reasoning; the default level makes some models take a minute
+      effort: "low",
+      single,
+    };
+    const { onChunk } = handlers;
+    if (onChunk) handlers.onChunk = (text) => onChunk(hideUnsure(text));
+    const res = await callModel(profile, req, signal, handlers);
+    return { ...res, ...splitUnsure(res.text || "") };
   }
 
-  async function callSolverLlm(profile, systemPrompt, userPrompt, temperature = 0.1, signal, onChunk = null, onFallback = null) {
+  async function callSolverLlm(profile, system, user, signal, { image = null, ...handlers } = {}) {
     if (!profile || !profile.apiKey) throw new Error("No Solver API key configured.");
-    const { provider, apiKey, model, baseUrl, accountId } = profile;
-
-    if (provider === "gemini") {
-      const models = getGeminiModelsChain(model || "gemini-4-hydrogen");
-      let lastErr;
-      for (let i = 0; i < models.length; i++) {
-        const chosen = models[i];
-        const body = JSON.stringify({
-          system_instruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-          generationConfig: { temperature, maxOutputTokens: SOLVER_MAX_OUTPUT_TOKENS },
-        });
-        try {
-          if (onChunk) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosen)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
-            const streamRes = await fetchSseWithRetry(
-              url,
-              { method: "POST", headers: { "Content-Type": "application/json" }, body },
-              signal,
-              (raw) => {
-                try {
-                  const j = JSON.parse(raw);
-                  const cand = j?.candidates?.[0] || {};
-                  const parts = cand?.content?.parts || [];
-                  const delta = parts.map((p) => p.text || "").join("");
-                  return { delta, truncated: cand?.finishReason === "MAX_TOKENS", onChunk };
-                } catch {
-                  return null;
-                }
-              },
-              i < models.length - 1
-            );
-            return { text: streamRes.text, provider, model: chosen, truncated: streamRes.truncated };
-          }
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosen)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-          const res = await fetchJsonWithRetry(url, { method: "POST", headers: { "Content-Type": "application/json" }, body }, signal, i < models.length - 1);
-          const candidate = res?.candidates?.[0] || {};
-          const parts = candidate?.content?.parts || [];
-          const truncated = candidate?.finishReason === "MAX_TOKENS";
-          return { text: parts.map((p) => p.text || "").join("\n").trim(), provider, model: chosen, truncated };
-        } catch (err) {
-          if (err.name === "AbortError" || signal?.aborted) throw createAbortError();
-          lastErr = err;
-          if ([404, 429, 503].includes(err.statusCode) && i < models.length - 1) {
-            if (onFallback) onFallback(chosen, models[i + 1]);
-            continue;
-          }
-          throw err;
-        }
-      }
-      throw lastErr;
-    }
-
-    if (provider === "anthropic") {
-      const headers = {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-        "anthropic-dangerous-direct-browser-access": "true",
-      };
-      const payload = {
-        model,
-        max_tokens: SOLVER_MAX_OUTPUT_TOKENS,
-        temperature,
-        system: systemPrompt,
-        messages: [{ role: "user", content: userPrompt }],
-      };
-      if (onChunk) {
-        payload.stream = true;
-        const streamRes = await fetchSseWithRetry(
-          "https://api.anthropic.com/v1/messages",
-          { method: "POST", headers, body: JSON.stringify(payload) },
-          signal,
-          (raw) => {
-            try {
-              const j = JSON.parse(raw);
-              if (j.type === "content_block_delta" && j.delta?.text) {
-                return { delta: j.delta.text, onChunk };
-              }
-              if (j.type === "message_delta" && j.delta?.stop_reason === "max_tokens") {
-                return { truncated: true };
-              }
-              return null;
-            } catch {
-              return null;
-            }
-          }
-        );
-        return { text: streamRes.text, provider, model, truncated: streamRes.truncated };
-      }
-      const res = await fetchJsonWithRetry(
-        "https://api.anthropic.com/v1/messages",
-        { method: "POST", headers, body: JSON.stringify(payload) },
-        signal
+    const res = await callModel(
+      profile,
+      { system, user, image, imageOptional: true, effort: "high", maxTokens: SOLVER_MAX_OUTPUT_TOKENS },
+      signal,
+      handlers
+    );
+    if (!res.text) {
+      throw new Error(
+        res.truncated
+          ? "The model used its whole output limit on reasoning. Try a shorter question or another model."
+          : "The model returned an empty answer. Try again or pick another model."
       );
-      const text = (res.content || []).filter((c) => c.type === "text").map((c) => c.text || "").join("\n").trim();
-      return { text, provider, model, truncated: res.stop_reason === "max_tokens" };
     }
-
-    if (["openai", "deepseek", "grok", "openrouter", "cloudflare", "groq", "custom_openai"].includes(provider)) {
-      let endpoint = "https://api.openai.com/v1/chat/completions";
-      if (provider === "deepseek") endpoint = "https://api.deepseek.com/v1/chat/completions";
-      else if (provider === "grok") endpoint = "https://api.x.ai/v1/chat/completions";
-      else if (provider === "openrouter") endpoint = "https://openrouter.ai/api/v1/chat/completions";
-      else if (provider === "cloudflare") {
-        if (!accountId || !accountId.trim()) {
-          throw new Error("Cloudflare Account ID is required. Please update it in API Keys.");
-        }
-        endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId.trim())}/ai/v1/chat/completions`;
-      } else if (provider === "groq") endpoint = "https://api.groq.com/openai/v1/chat/completions";
-      else if (provider === "custom_openai") {
-        const root = (baseUrl || "https://api.openai.com/v1").replace(/\/+$/, "");
-        endpoint = root.endsWith("/chat/completions") ? root : `${root}/chat/completions`;
-      }
-      const payload = {
-        model,
-        messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }],
-      };
-      if (!String(model).startsWith("o1") && !String(model).startsWith("o3")) {
-        payload.temperature = temperature;
-        payload.max_tokens = SOLVER_MAX_OUTPUT_TOKENS;
-      } else {
-        payload.max_completion_tokens = SOLVER_MAX_OUTPUT_TOKENS;
-      }
-      const headers = { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` };
-      if (onChunk) {
-        payload.stream = true;
-        const streamRes = await fetchSseWithRetry(
-          endpoint,
-          { method: "POST", headers, body: JSON.stringify(payload) },
-          signal,
-          (raw) => {
-            try {
-              const j = JSON.parse(raw);
-              const ch = j?.choices?.[0] || {};
-              const delta = ch?.delta?.content || "";
-              return { delta, truncated: ch?.finish_reason === "length", onChunk };
-            } catch {
-              return null;
-            }
-          }
-        );
-        return { text: streamRes.text, provider, model, truncated: streamRes.truncated };
-      }
-      const res = await fetchJsonWithRetry(endpoint, { method: "POST", headers, body: JSON.stringify(payload) }, signal);
-      const choice = res?.choices?.[0] || {};
-      return { text: (choice?.message?.content || "").trim(), provider, model, truncated: choice?.finish_reason === "length" };
-    }
-
-    throw new Error(`Unsupported Solver provider: ${provider}`);
+    return res;
   }
 
   const MAX_INPUT_TOKENS = 1000;
@@ -830,42 +1142,73 @@
     }
   }
 
-  async function extractKeywords(profile, text, signal, onFallback = null) {
+  async function extractKeywords(profile, text, signal) {
     enforceTokenLimit(text.trim());
     const systemPrompt =
       "Trích xuất các từ khóa cốt lõi, dữ kiện đã cho và câu hỏi chính từ đề bài dài sau.\n" +
-      "Giữ nguyên các con số và công thức Toán/Lý/Hóa ở dạng LaTeX ($...$). Trình bày ngắn gọn bằng tiếng Việt.";
-    const res = await callSolverLlm(profile, systemPrompt, `Đề bài:\n${text.trim()}`, 0.1, signal, null, onFallback);
+      "Giữ nguyên các con số và công thức Toán/Lý/Hóa ở dạng LaTeX ($...$, hóa học dùng $\\ce{...}$), giữ các mô tả [Hình: ...]. Trình bày ngắn gọn bằng tiếng Việt.";
+    const res = await callSolverLlm(profile, systemPrompt, `Đề bài:\n${text.trim()}`, signal);
     return { keywords: res.text, model: res.model };
   }
 
-  async function solveProblem(profile, text, keywords = "", signal, onChunk = null, onFallback = null) {
+  async function solveProblem(profile, text, keywords = "", signal, options = {}) {
     enforceTokenLimit(text.trim());
     const systemPrompt =
       "Bạn là gia sư AI giải bài tập có độ chính xác cao và trình bày súc tích.\n" +
       "Quy tắc:\n" +
-      "- Kiểm tra kỹ phép tính, công thức, đơn vị và điều kiện bài toán trước khi kết luận.\n" +
+      "- Tự giải trước, sau đó mới so với các phương án. Nếu không phương án nào khớp, kiểm tra lại cách hiểu đề và phép tính; vẫn không khớp thì nói rõ, KHÔNG chọn bừa.\n" +
+      "- Trước khi kết luận, kiểm tra lại bằng cách khác khi có thể: thay kết quả vào đề, kiểm tra đơn vị, điều kiện xác định, trường hợp đặc biệt.\n" +
+      "- Phần chữ của đề được máy đọc từ ảnh nên có thể sai ký hiệu, số mũ, dấu. Nếu có ảnh kèm theo, hãy đối chiếu với ảnh và dùng hình vẽ, đồ thị, bảng trong ảnh; chỗ nào khác nhau thì theo ảnh và nói ngắn gọn.\n" +
+      "- Hiểu các chữ viết tắt thường gặp khi chép tay: no = nghiệm, pt = phương trình, hpt = hệ phương trình, bpt = bất phương trình, đk = điều kiện, gt = giả thiết, kl = kết luận.\n" +
+      "- Chỉ giải các câu có trong phần chữ, dù ảnh có thêm câu khác. Nếu ảnh không liên quan đến phần chữ thì bỏ qua ảnh.\n" +
       "- Trả lời hoàn toàn bằng tiếng Việt, đủ ý và dễ hiểu, không dài dòng.\n" +
       "- Nếu đề có nhiều câu/ý (a, b, c...), trình bày gọn từng ý để tránh bị cắt ngang.\n" +
       "- Nếu đề chỉ có 1 câu dài, giải trọn vẹn và rõ ràng từng bước.\n" +
       "- KHÔNG ghi tên môn học hay dòng nhận diện môn học trong phần trả lời; đi thẳng vào lời giải.\n" +
-      "- Chỉ dùng LaTeX ($...$ inline, $$...$$ block) cho công thức Toán/Lý/Hóa thực sự, viết đúng cú pháp KaTeX.\n" +
+      "- Chỉ dùng LaTeX ($...$ inline, $$...$$ block) cho công thức Toán/Lý thực sự, viết đúng cú pháp KaTeX (không dùng tikz, tabular).\n" +
+      "- Phương trình, công thức Hóa: dùng $\\ce{...}$. Bảng số liệu, so sánh: dùng bảng Markdown. Code: đặt trong khối ``` kèm tên ngôn ngữ.\n" +
+      "- Môn Văn, Sử, Địa, Ngoại ngữ...: trình bày bằng văn bản thường, không dùng LaTeX. Nếu đề là ngoại ngữ, giữ nguyên từ/câu gốc và giải thích bằng tiếng Việt.\n" +
+      "- Đoạn [Hình: ...] là mô tả hình trong đề. Nếu thiếu dữ kiện từ hình hoặc có [?], nói rõ thay vì tự đoán.\n" +
       "- Kết thúc bằng dòng in đậm **Đáp án:** (kèm chữ cái A/B/C/D nếu là trắc nghiệm).";
     const userPrompt =
       keywords && keywords.trim()
         ? `Từ khóa & tóm tắt dữ kiện:\n${keywords.trim()}\n\nĐề bài:\n${text.trim()}`
         : `Hãy giải bài tập sau:\n\n${text.trim()}`;
-    const res = await callSolverLlm(profile, systemPrompt, userPrompt, 0.1, signal, onChunk, onFallback);
-    return { solution: res.text, truncated: Boolean(res.truncated), model: res.model };
+    const res = await callSolverLlm(profile, systemPrompt, userPrompt, signal, options);
+    return { ...res, solution: res.text };
+  }
+
+  const BRANDS = {
+    gpt: "GPT", glm: "GLM", openai: "OpenAI", openrouter: "OpenRouter", deepseek: "DeepSeek",
+    o1: "O1", o3: "O3", o4: "O4", vl: "VL",
+  };
+
+  function displayName(modelId) {
+    if (!modelId) return "";
+    const id = String(modelId);
+    // "openrouter/free" would be just "Free" without its first half
+    const [name, variant] = (id.startsWith("openrouter/") ? id.replace("/", " ") : id.split("/").pop()).split(":");
+    const words = name.replace(/[-_]+/g, " ").trim().split(/\s+/);
+    const label = words.map((w) => BRANDS[w.toLowerCase()] || w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+    return variant ? `${label} (${variant})` : label;
   }
 
   window.ImageSearchAPI = {
+    displayName,
+    OCR_VERSION,
     OCR_PROVIDERS,
     SOLVER_PROVIDERS,
     loadStore,
     saveStore,
     addCustomModel,
     getModelsFor,
+    getLiveModels,
+    supportsLiveModels,
+    isLiveListStale,
+    refreshLiveModels,
+    isModelListed,
+    getAutoSwitch,
+    setAutoSwitch,
     enhanceSelect,
     initTheme,
     runOcr,
