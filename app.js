@@ -998,45 +998,46 @@
   // API Pipeline
   // ========================
   async function executeWithProfileFallback(role, primaryProfile, runner, signal) {
-    const store = API.loadStore();
-    // Switching to another saved key is opt-in: silently answering with a different
-    // provider hides the real error of the model the user picked.
-    const others = API.getAutoSwitch() ? (store[role] || []).filter((p) => p.id !== primaryProfile.id) : [];
-    const candidates = [primaryProfile, ...others];
-    let lastErr;
+    const candidates = [primaryProfile, ...API.getFallbackProfiles(role, primaryProfile)];
+    const tried = [];
+    let firstError = null;
     for (let i = 0; i < candidates.length; i++) {
-      if (signal?.aborted) {
-        const abortErr = new Error("Request cancelled.");
-        abortErr.name = "AbortError";
-        throw abortErr;
-      }
       try {
         const res = await runner(candidates[i]);
-        return lastErr ? { ...res, fallbackStatus: lastErr.statusCode } : res;
+        return firstError ? { ...res, fallbackStatus: firstError.statusCode } : res;
       } catch (err) {
         if (err.name === "AbortError" || signal?.aborted) throw err;
-        lastErr = err;
-        const code = err.statusCode;
-        if ([404, 429, 503].includes(code) && i < candidates.length - 1) {
-          const fromName = formatModelDisplayName(candidates[i].model);
-          const toName = formatModelDisplayName(candidates[i + 1].model);
-          setProcessStatus("working", `${fromName} failed (error ${code}), switching to ${toName}...`);
-          continue;
-        }
-        throw err;
+        firstError ||= err;
+        tried.push(...(err.tried || [candidates[i].model]));
+        if (i < candidates.length - 1) showSwitch(candidates[i].model, candidates[i + 1].model);
       }
     }
-    throw lastErr;
+    const others = [...new Set(tried.slice(1).map(formatModelDisplayName))];
+    if (others.length) firstError.message += `\nAlso tried without success: ${others.join(", ")}.`;
+    throw firstError;
+  }
+
+  function showSwitch(fromModel, toModel) {
+    setProcessStatus("working", `${formatModelDisplayName(fromModel)} did not work, trying ${formatModelDisplayName(toModel)}...`);
   }
 
   function fallbackNote(requestedModel, res) {
     // Routers such as openrouter/free always answer with another model: not a fallback
     if (!res.fellBack && res.requestedModel === requestedModel) return "";
+    const status = res.fallbackStatus;
     const reason =
-      { 404: "is no longer offered", 429: "has reached its usage limit", 503: "is overloaded" }[res.fallbackStatus] ||
-      "was unavailable";
-    const code = res.fallbackStatus ? ` (error ${res.fallbackStatus})` : "";
-    return `\nNote: ${formatModelDisplayName(requestedModel)} ${reason}${code}, so another model answered.`;
+      {
+        402: "has no credit left",
+        404: "is no longer offered",
+        408: "took too long",
+        415: "cannot read images",
+        429: "has reached its usage limit",
+        503: "is overloaded",
+      }[status] || "was unavailable";
+    // 408 and 415 are decided by this app, not sent by the provider
+    const code = status && ![408, 415].includes(status) ? ` (error ${status})` : "";
+    const provider = [...API.OCR_PROVIDERS, ...API.SOLVER_PROVIDERS].find((p) => p.id === res.provider)?.name;
+    return `\nNote: ${formatModelDisplayName(requestedModel)} ${reason}${code}, so ${formatModelDisplayName(res.model)}${provider ? ` from ${provider}` : ""} answered.`;
   }
 
   function answeredBy(res, profile) {
@@ -1081,10 +1082,12 @@
     };
     const onThought = (text) => !controller.signal.aborted && ocrProgress.think(text);
     const onOcrFallback = (fromModel, toModel) => {
-      setProcessStatus(
-        "working",
-        `${formatModelDisplayName(fromModel)} unavailable, falling back to ${formatModelDisplayName(toModel)}...`
-      );
+      showSwitch(fromModel, toModel);
+      // Drop what the failed model had already written
+      typer.cancel();
+      typer.push("");
+      ocrPreview.classList.add("hidden");
+      ocrProgress.start("Reading the image");
     };
 
     try {
@@ -1218,10 +1221,7 @@
 
       if (controller.signal.aborted) return;
       const onSolveFallback = (fromModel, toModel) => {
-        setProcessStatus(
-          "working",
-          `${formatModelDisplayName(fromModel)} unavailable, falling back to ${formatModelDisplayName(toModel)}...`
-        );
+        showSwitch(fromModel, toModel);
       };
       setProcessStatus("working", `Solving (${formatModelDisplayName(profile.model)})...`);
       const res = await executeWithProfileFallback(
@@ -1291,6 +1291,10 @@
   function init() {
     API.initTheme(btnThemeToggle);
     populateModelPickers();
+    // Prices and image support decide which models may stand in for a failed one
+    if (API.loadStore().ocr.concat(API.loadStore().solver).some((p) => p.provider === "openrouter") && API.isLiveListStale("openrouter")) {
+      API.refreshLiveModels("openrouter").catch(() => {});
+    }
     initCropperEvents();
     initImageInputs();
 

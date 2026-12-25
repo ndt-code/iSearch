@@ -303,7 +303,7 @@
   }
 
   function getAutoSwitch() {
-    return localStorage.getItem(AUTO_SWITCH_KEY) === "1";
+    return localStorage.getItem(AUTO_SWITCH_KEY) !== "0"; // on unless switched off
   }
 
   function setAutoSwitch(on) {
@@ -376,6 +376,7 @@
 
   function isLiveListStale(providerId) {
     const entry = getLiveModels(providerId);
+    if (providerId === "openrouter" && entry && entry.models[0].length < 3) return true; // saved before prices were kept
     return !entry || Date.now() - entry.time > LIVE_MODELS_MAX_AGE;
   }
 
@@ -417,7 +418,10 @@
       const known = m.architecture?.input_modalities
         ? m.architecture.input_modalities.includes("image")
         : m.capabilities?.image_input?.supported;
-      return [m.id, typeof known === "boolean" ? Number(known) : null];
+      const row = [m.id, typeof known === "boolean" ? Number(known) : null];
+      // USD per million tokens, input + output: only used to compare models
+      if (m.pricing) row.push(Math.max(0, (Number(m.pricing.prompt) + Number(m.pricing.completion)) * 1e6) || 0);
+      return row;
     });
     if (!models.length) throw new Error("The provider returned an empty list.");
     const cache = loadLiveCache();
@@ -432,6 +436,8 @@
   function readsImages(providerId, model) {
     const row = getLiveModels(providerId)?.models.find(([id]) => id === model);
     if (row && row[1] !== null) return Boolean(row[1]);
+    // Groq does not say it in its list; its docs name these two (checked 2026-12-25)
+    if (providerId === "groq") return /qwen3\.8-27b|muse-spark/.test(model);
     return TEXT_ONLY_RE.test(model) ? false : undefined;
   }
 
@@ -470,14 +476,82 @@
     }
   }
 
-  // Models tried when the chosen one is unavailable. Always within the same provider and key.
-  function getModelChain(provider, primary) {
-    let fallbacks = [];
-    if (provider === "gemini") fallbacks = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
-    // Free OpenRouter models are often rate-limited; the free router picks one that is up.
-    // Paid models have no fallback, so a paid choice is never silently downgraded.
-    else if (provider === "openrouter" && String(primary).endsWith(":free")) fallbacks = ["openrouter/free"];
-    return [primary, ...fallbacks.filter((m) => m !== primary)];
+  // ---- What to try when the chosen model fails:
+  // same company, then other companies of the same provider, then the other saved keys.
+
+  // Strongest first. A fallback only goes down the list, so it never costs more than the choice.
+  const PAID_LADDERS = {
+    openai: ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"],
+    anthropic: ["claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"],
+    grok: ["grok-4.7", "grok-4.6", "grok-4.3"],
+  };
+  const OPENROUTER_FALLBACKS = {
+    paid: ["google/gemini-3.8-flash", "openai/gpt-6.1-terra", "openai/gpt-6-luna", "qwen/qwen3.8-flash"],
+    freeOcr: ["google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-super-vl:free"],
+    freeSolver: ["z-ai/glm-5.3:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-super-vl:free"],
+  };
+  const ROUTER_FREE = "openrouter/free";
+  const isFreeModel = (model) => model === ROUTER_FREE || model.endsWith(":free");
+
+  function openRouterChain(role, profile) {
+    const primary = profile.model;
+    const free = isFreeModel(primary);
+    const rows = getLiveModels("openrouter")?.models || [];
+    const priceOf = (id) => rows.find((r) => r[0] === id)?.[2];
+    const limit = priceOf(primary);
+    const company = (id) => id.replace(/^~/, "").split("/")[0];
+    const allowed = (id) => {
+      if (id === primary || isFreeModel(id) !== free || !isModelListed("openrouter", id)) return false;
+      if (role === "ocr" && readsImages("openrouter", id) === false) return false;
+      return free || limit === undefined || (priceOf(id) ?? Infinity) <= limit;
+    };
+    const saved = loadStore()[role].filter((p) => p.provider === "openrouter" && p.apiKey === profile.apiKey).map((p) => p.model);
+    const curated = free ? OPENROUTER_FALLBACKS[role === "ocr" ? "freeOcr" : "freeSolver"] : OPENROUTER_FALLBACKS.paid;
+    // "pro" versions list the same price but use far more tokens
+    const live = limit === undefined ? [] : rows.map((r) => r[0]).filter((id) => !/^~|^openrouter\/|-pro\b/.test(id) && !NOT_CHAT_RE.test(id));
+    const same = [...new Set([...saved, ...curated, ...live])].filter((id) => company(id) === company(primary) && allowed(id)).slice(0, 2);
+    const seen = new Set([company(primary)]);
+    const others = [];
+    for (const id of [...saved, ...curated].filter(allowed)) {
+      if (seen.has(company(id)) || others.length === 2) continue;
+      seen.add(company(id));
+      others.push(id);
+    }
+    return [primary, ...same, ...others, ...(primary === ROUTER_FREE ? [] : [ROUTER_FREE])];
+  }
+
+  function getModelChain(role, profile) {
+    const { provider, model } = profile;
+    if (provider === "openrouter") return openRouterChain(role, profile);
+    let next = [];
+    if (provider === "gemini") next = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+    else if (provider === "groq") next = role === "ocr" ? ["qwen/qwen3.8-27b"] : ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"];
+    else if (PAID_LADDERS[provider]) next = PAID_LADDERS[provider].slice(PAID_LADDERS[provider].indexOf(model) + 1).slice(-2);
+    return [model, ...next.filter((m) => m !== model && isModelListed(provider, m))];
+  }
+
+  // One entry per other key: callModel already walks through the models behind each key
+  function getFallbackProfiles(role, primary) {
+    if (!getAutoSwitch()) return [];
+    const store = loadStore();
+    const keyOf = (p) => `${p.provider}|${p.apiKey}`;
+    const seen = new Set([keyOf(primary)]);
+    const out = [];
+    const add = (p) => {
+      if (!p.apiKey || seen.has(keyOf(p))) return;
+      seen.add(keyOf(p));
+      out.push(p);
+    };
+    store[role].forEach(add);
+    // Keys that were only saved for the other job can do this one with a suitable model
+    const registry = role === "ocr" ? OCR_PROVIDERS : SOLVER_PROVIDERS;
+    store[role === "ocr" ? "solver" : "ocr"].forEach((p) => {
+      const known = registry.find((x) => x.id === p.provider);
+      if (!known || ["cloudflare", "custom_openai"].includes(p.provider)) return;
+      const fits = role === "solver" || readsImages(p.provider, p.model) === true;
+      add(fits ? p : { ...p, model: known.models[0] });
+    });
+    return out;
   }
 
   function enhanceSelect(selectEl) {
@@ -676,6 +750,8 @@
     const err = new Error(`API error (${status}): ${detail}`);
     err.statusCode = status;
     // Problems with the key or the model itself: sending another image would fail the same way
+    err.noCredit = status === 402 || (status === 403 && Boolean(meta.limit_source));
+    err.badKey = status === 401 || /api key (not valid|expired)|invalid api key/i.test(detail);
     err.permanent = [401, 402, 404].includes(status) || (status === 403 && !Array.isArray(meta.reasons));
     return err;
   }
@@ -920,6 +996,11 @@
     body[isOpenAiReasoning ? "max_completion_tokens" : "max_tokens"] = outputLimit(provider, req.maxTokens, model);
     if (provider === "openrouter") body.reasoning = { effort: req.effort };
     else if (provider === "openai" && isOpenAiReasoning) body.reasoning_effort = req.effort;
+    else if (provider === "groq") {
+      // Without this Qwen runs with reasoning off and writes its thoughts into the answer instead
+      if (/qwen3\.8/.test(model)) Object.assign(body, { reasoning_effort: req.effort, reasoning_format: "parsed" });
+      else if (/gpt-oss/.test(model)) body.reasoning_effort = req.effort;
+    }
     if (stream) body.stream = true;
     return {
       url: chatEndpoint(profile),
@@ -931,7 +1012,8 @@
           text: (choice.delta || choice.message)?.content || "",
           thought: choice.delta?.reasoning || choice.delta?.reasoning_content || "",
           truncated: choice.finish_reason === "length",
-          error: j?.error?.message,
+          error: j?.error?.message || choice.error?.message,
+          errorCode: Number(j?.error?.code || choice.error?.code) || 0,
           model: j?.model,
           outputTokens: j?.usage?.completion_tokens,
         };
@@ -944,90 +1026,138 @@
     return text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
   }
 
-  async function callModel(profile, req, signal, { onChunk = null, onFallback = null, onThought = null } = {}) {
+  // Many models answer an image with one of these messages
+  const NO_IMAGE_RE = /must be a string|image[_ ]?(url|input)|support(s)? (image|vision)|vision|multimodal|modalit/i;
+
+  // One request to one model. Fails with statusCode 408 when the model stays silent too long.
+  async function askModel(profile, model, req, signal, { onChunk, onThought }, quickFail) {
     const { provider } = profile;
     const build =
       provider === "gemini" ? geminiRequest : provider === "anthropic" ? anthropicRequest : chatRequest;
-    // req.single: exactly this model, one attempt (OCR test page, where a substitute would falsify scores)
-    const chain = req.single ? [profile.model] : getModelChain(provider, profile.model);
-    let withImage = Boolean(req.image);
-    let fallbackStatus = 0;
+    const { url, headers, body, read } = build(profile, model, req, Boolean(onChunk));
+    const state = { refused: false, error: "", code: 0, model: "" };
+    let thoughts = "";
+    const track = (part) => {
+      if (part.refused) state.refused = true;
+      if (part.error) Object.assign(state, { error: part.error, code: part.errorCode || 0 });
+      // Only a router's choice is worth showing; other providers just echo the name
+      if (part.model && model.startsWith("openrouter/")) state.model = part.model;
+      return part;
+    };
 
-    for (let i = 0; i < chain.length; i++) {
-      const isLast = i === chain.length - 1;
-      if (req.imageOptional && readsImages(provider, chain[i]) === false) withImage = false;
-      const sent = withImage ? req : { ...req, image: null };
-      const { url, headers, body, read } = build(profile, chain[i], sent, Boolean(onChunk));
-      const options = {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...headers },
-        body: JSON.stringify(body),
-      };
-      const state = { refused: false, error: "", model: "" };
-      let thoughts = "";
-      const track = (part) => {
-        if (part.refused) state.refused = true;
-        if (part.error) state.error = part.error;
-        // Only a router's choice is worth showing; other providers just echo the name
-        if (part.model && chain[i].startsWith("openrouter/")) state.model = part.model;
-        return part;
-      };
-      try {
-        let result;
-        if (onChunk) {
-          const emit = (full) => {
-            const visible = stripThinking(full);
-            if (visible) onChunk(visible);
-          };
-          result = await fetchSseWithRetry(url, options, signal, (raw) => {
-            let event;
-            try {
-              event = JSON.parse(raw);
-            } catch {
-              return null;
-            }
-            const part = track(read(event));
-            if (part.thought && onThought) {
-              thoughts += part.thought;
-              onThought(thoughts);
-            }
-            return { delta: part.text, truncated: part.truncated, onChunk: emit };
-          }, !isLast || req.single);
-        } else {
-          result = track(read(await fetchJsonWithRetry(url, options, signal, !isLast || req.single)));
-        }
-        if (state.refused) throw new Error("The model declined to answer this request. Try another model.");
-        if (state.error) throw new Error(state.error);
-        return {
-          text: stripThinking(result.text),
-          truncated: Boolean(result.truncated),
-          model: state.model || chain[i],
-          requestedModel: profile.model,
-          fellBack: i > 0,
-          fallbackStatus,
-          usedImage: withImage,
-          outputTokens: result.outputTokens || 0,
+    const ctrl = new AbortController();
+    const stop = () => ctrl.abort();
+    if (signal?.aborted) throw createAbortError();
+    signal?.addEventListener("abort", stop, { once: true });
+    let timedOut = 0;
+    const startTimer = (seconds) =>
+      setTimeout(() => {
+        timedOut = seconds;
+        ctrl.abort();
+      }, seconds * 1000);
+    const { silent, total } = req.timeouts;
+    let silentTimer = onChunk ? startTimer(silent) : null;
+    const totalTimer = total ? startTimer(total) : null;
+
+    const options = {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    };
+    try {
+      let result;
+      if (onChunk) {
+        const emit = (full) => {
+          const visible = stripThinking(full);
+          if (visible) onChunk(visible);
         };
-      } catch (err) {
-        if (err.name === "AbortError" || signal?.aborted) throw createAbortError();
-        // Many models cannot read images and answer with one of these codes: ask again with text only
-        if (withImage && req.imageOptional && [400, 404, 415, 422].includes(err.statusCode)) {
-          withImage = false;
-          i--;
-          continue;
+        result = await fetchSseWithRetry(url, options, ctrl.signal, (raw) => {
+          let event;
+          try {
+            event = JSON.parse(raw);
+          } catch {
+            return null;
+          }
+          const part = track(read(event));
+          if (part.text || part.thought) {
+            clearTimeout(silentTimer);
+            silentTimer = startTimer(silent);
+          }
+          if (part.thought && onThought) {
+            thoughts += part.thought;
+            onThought(thoughts);
+          }
+          return { delta: part.text, truncated: part.truncated, onChunk: emit };
+        }, quickFail);
+      } else {
+        result = track(read(await fetchJsonWithRetry(url, options, ctrl.signal, quickFail)));
+      }
+      if (state.refused) throw new Error("The model declined to answer this request. Try another model.");
+      if (state.error) throw Object.assign(new Error(`${displayName(model)}: ${state.error}`), { statusCode: state.code });
+      return { ...result, text: stripThinking(result.text), model: state.model || model };
+    } catch (err) {
+      if (signal?.aborted) throw createAbortError();
+      if (timedOut) {
+        throw Object.assign(new Error(`${displayName(model)} did not answer within ${timedOut} seconds. Try another model.`), { statusCode: 408 });
+      }
+      if (req.image && !req.imageOptional && [400, 404, 415, 422].includes(err.statusCode) && NO_IMAGE_RE.test(err.message)) {
+        throw Object.assign(new Error(`${displayName(model)} cannot read images. Pick another OCR model.`), { statusCode: 415, permanent: true });
+      }
+      throw err;
+    } finally {
+      clearTimeout(silentTimer);
+      clearTimeout(totalTimer);
+      signal?.removeEventListener("abort", stop);
+    }
+  }
+
+  async function callModel(profile, req, signal, { onChunk = null, onFallback = null, onThought = null } = {}) {
+    // req.single: exactly this model, one attempt (OCR test page, where a substitute would falsify scores)
+    const single = req.single || !getAutoSwitch();
+    const queue = single ? [profile.model] : getModelChain(req.imageOptional ? "solver" : "ocr", profile);
+    const tried = [];
+    let firstError = null; // why the model the user picked did not answer
+
+    while (queue.length) {
+      const model = queue.shift();
+      let sent = req.imageOptional && readsImages(profile.provider, model) === false ? { ...req, image: null } : req;
+      for (;;) {
+        try {
+          const res = await askModel(profile, model, sent, signal, { onChunk, onThought }, queue.length > 0 || req.single);
+          if (!res.text && req.imageOptional && queue.length) throw new Error(`${displayName(model)} returned an empty answer.`);
+          return {
+            text: res.text,
+            truncated: Boolean(res.truncated),
+            model: res.model,
+            provider: profile.provider,
+            requestedModel: profile.model,
+            fellBack: tried.length > 0,
+            fallbackStatus: firstError?.statusCode || 0,
+            usedImage: Boolean(sent.image),
+            outputTokens: res.outputTokens || 0,
+          };
+        } catch (err) {
+          if (err.name === "AbortError" || signal?.aborted) throw createAbortError();
+          // Many models cannot read images: ask the same one again with text only
+          if (sent.image && req.imageOptional && [400, 404, 415, 422].includes(err.statusCode)) {
+            sent = { ...req, image: null };
+            continue;
+          }
+          firstError ||= err;
+          tried.push(model);
+          if (err.badKey) queue.length = 0;
+          if (err.noCredit) queue.splice(0, queue.length, ...queue.filter(isFreeModel));
+          if (queue.length && onFallback) onFallback(model, queue[0]);
+          break;
         }
-        if (isLast || ![404, 429, 503].includes(err.statusCode)) throw err;
-        fallbackStatus ||= err.statusCode; // why the model the user picked did not answer
-        if (onFallback) onFallback(chain[i], chain[i + 1]);
-        withImage = Boolean(req.image); // the next model may read images even if this one could not
       }
     }
-    throw new Error("No model available.");
+    throw Object.assign(firstError, { tried });
   }
 
   // The app can draw exactly these formats, so both prompts ask for them
   // Raise this when the prompt or OCR settings change: older test results are then no longer comparable
-  const OCR_VERSION = 4;
+  const OCR_VERSION = 5;
   const OCR_PROMPT = `You are an academic OCR engine for school and university exercises in any subject.
 Transcribe ALL text in the image, in its original language (usually Vietnamese, keep every diacritic).
 Rules:
@@ -1038,13 +1168,14 @@ Rules:
 - Underlined parts (pronunciation, error-finding questions): <u>...</u>. Keep bold and italic as Markdown. Keep IPA symbols.
 - Blanks to fill in: write ____ .
 - Figures, graphs, maps, circuits: one line [Hình: ...] listing every label, value and relation visible in it.
-- Handwriting: read the whole page first, then join text that belongs together, e.g. a sentence written in the margin that continues in the formula beside it. Equations joined by a brace: $\\begin{cases}...\\end{cases}$. Look closely at the size and height of small characters to tell $x_{n+1}$ from $x_n + 1$ and $3^n$ from $3n$.
+- Handwriting: read the whole page first, then join text that belongs together, e.g. a sentence written in the margin that continues in the formula beside it. Equations joined by a brace: $\\begin{cases} x + y = 1 \\\\ x - y = 3 \\end{cases}$, with two backslashes between the lines. Look closely at the size and height of small characters to tell $x_{n+1}$ from $x_n + 1$ and $3^n$ from $3n$.
 - Skip what is printed on the notebook itself (date line "Thứ ... ngày ... tháng ... năm", ruled lines, decorations), text showing through from the back of the page, and crossed-out text. Handwriting on top of printed text must still be read.
-- Keep abbreviations as written (no, pt, hpt, đk, bpt).
+- Keep abbreviations exactly as written; they are normal in Vietnamese notes: no (nghiệm), pt, hpt, bpt, đk.
 - Keep question numbers, options A/B/C/D and line breaks. Mark unreadable parts as [?] instead of guessing.
 - Skip lines that are cut in half by the image border: they are leftovers of other questions.
-- Return ONLY the transcription, not wrapped in a code block. Do NOT solve it and do NOT correct mistakes.
-- Only if some characters were hard to read and you had to choose between two readings, add this after the transcription (at most 5 lines, most doubtful first, nothing for parts you read clearly):
+- Do NOT solve it and do NOT correct mistakes.
+- Write the transcription once, between <ocr> and </ocr>. No comments, no reasoning, no second version, no code block around it.
+- Only if some characters were hard to read and you had to choose between two readings, add this at the end, just before </ocr> (at most 5 lines, most doubtful first, nothing for parts you read clearly):
 <<<UNSURE>>>
 part ||| other possible reading
 "part" is copied exactly from your transcription, short, but with enough characters around it to appear only once. "other possible reading" is the full replacement for "part", e.g. 12)3^n ||| 12)3^{n+1}`;
@@ -1070,11 +1201,38 @@ part ||| other possible reading
     return { text, unsure: unsure.slice(0, 5) };
   }
 
-  // While streaming the marker arrives in pieces, so an unfinished one is hidden too
-  function hideUnsure(raw) {
-    const { text } = splitUnsure(raw);
-    for (let n = UNSURE_MARK.length - 1; n > 0; n--) {
-      if (text.endsWith(UNSURE_MARK.slice(0, n))) return text.slice(0, -n);
+  // Some models think out loud or write several versions: only the last <ocr> block counts.
+  // Returns null when there is no such block.
+  function lastOcrBlock(raw) {
+    const blocks = raw.split(/<ocr>/i).slice(1);
+    const block = blocks.findLast((b) => b.replace(/<\/ocr>/i, "").trim());
+    return block === undefined ? null : block.replace(/<\/ocr>/i, "").trim();
+  }
+
+  // Lines of a system joined by a single backslash would be drawn as one long line
+  function repairLineBreaks(text) {
+    return text.replace(/(\\begin\{(cases|aligned|array|[bpvBV]?matrix)\})([\s\S]*?)(\\end\{\2\})/g, (all, open, _name, body, close) =>
+      /\\\\|\\cr\b/.test(body) ? all : open + body.replace(/(?<![,;\\\s])\s*\\\s+(?=\S)/g, " \\\\ ") + close
+    );
+  }
+
+  function readOcrAnswer(raw) {
+    let body = lastOcrBlock(raw);
+    // Models that forget the tags but announce the final version, e.g. "Transcription:"
+    if (body === null) body = raw.split(/^[ \t*#]*(?:final )?transcription[ \t*]*:[ \t*]*$/im).pop();
+    body = body.trim().replace(/^```(?:latex|markdown|md|text)?\n([\s\S]*)\n```$/, "$1");
+    return splitUnsure(repairLineBreaks(body));
+  }
+
+  // While streaming, markers arrive in pieces, so unfinished ones are hidden too
+  function visibleOcrText(raw) {
+    const block = lastOcrBlock(raw);
+    if (block === null) return "";
+    const { text } = splitUnsure(block);
+    for (const mark of [UNSURE_MARK, "</ocr>"]) {
+      for (let n = mark.length - 1; n > 0; n--) {
+        if (text.endsWith(mark.slice(0, n))) return text.slice(0, -n);
+      }
     }
     return text;
   }
@@ -1098,7 +1256,7 @@ part ||| other possible reading
       }, signal);
       if (res.IsErroredOnProcessing) throw new Error(String(res.ErrorMessage || "OCR.space error"));
       const text = (res.ParsedResults || []).map((r) => r.ParsedText || "").join("\n").trim();
-      return { text, model: `OCREngine2-${lang}`, requestedModel: model, truncated: false };
+      return { text, model: `OCREngine2-${lang}`, provider, requestedModel: model, truncated: false };
     }
 
     const req = {
@@ -1108,18 +1266,26 @@ part ||| other possible reading
       // Copying text needs little reasoning; the default level makes some models take a minute
       effort: "low",
       single,
+      // Seconds. A model that is this slow is stuck in a queue: better to ask another one.
+      timeouts: { silent: 40, total: single ? 180 : 120 },
     };
-    const { onChunk } = handlers;
-    if (onChunk) handlers.onChunk = (text) => onChunk(hideUnsure(text));
+    const { onChunk, onThought } = handlers;
+    if (onChunk) {
+      handlers.onChunk = (raw) => {
+        const text = visibleOcrText(raw);
+        if (text) onChunk(text);
+        else if (onThought && raw.length > 20) onThought(raw); // thinking out loud before the answer
+      };
+    }
     const res = await callModel(profile, req, signal, handlers);
-    return { ...res, ...splitUnsure(res.text || "") };
+    return { ...res, ...readOcrAnswer(res.text) };
   }
 
   async function callSolverLlm(profile, system, user, signal, { image = null, ...handlers } = {}) {
     if (!profile || !profile.apiKey) throw new Error("No Solver API key configured.");
     const res = await callModel(
       profile,
-      { system, user, image, imageOptional: true, effort: "high", maxTokens: SOLVER_MAX_OUTPUT_TOKENS },
+      { system, user, image, imageOptional: true, effort: "high", maxTokens: SOLVER_MAX_OUTPUT_TOKENS, timeouts: { silent: 240, total: 0 } },
       signal,
       handlers
     );
@@ -1208,6 +1374,7 @@ part ||| other possible reading
     refreshLiveModels,
     isModelListed,
     getAutoSwitch,
+    getFallbackProfiles,
     setAutoSwitch,
     enhanceSelect,
     initTheme,
